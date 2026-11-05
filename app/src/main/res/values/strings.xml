@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">APK Cloner</string>
+    <string name="search_hint">Buscar aplicación…</string>
+    <string name="extract_all">Extraer todas</string>
+    <string name="cancel">Cancelar</string>
+    <string name="empty_text">No se encontraron aplicaciones</string>
+    <string name="status_idle">Toca una app para clonarla</string>
+    <string name="install">Instalar</string>
+    <string name="close">Cerrar</string>
+</resources>

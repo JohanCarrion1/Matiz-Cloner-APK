@@ -24,9 +24,10 @@ object ApkExtractor {
                 add(File(entry.sourceDir))
                 entry.splitDirs?.forEach { add(File(it)) }
             }
-            val unreadable = files.filterNot { it.canRead() }
+            val unreadable = files.filterNot { it.exists() && it.canRead() }
             if (unreadable.isNotEmpty()) {
-                return Result(false, "Sin permiso para leer: ${unreadable.first().name}")
+                return Result(false, "Sin permiso para leer APK: ${unreadable.first().absolutePath}. " +
+                    "En Android 10+, necesitas permisos especiales para leer APKs de otras apps.")
             }
             if (Build.VERSION.SDK_INT >= 29) {
                 extractWithMediaStore(context, dirName, files)
@@ -49,6 +50,10 @@ object ApkExtractor {
         val relPath = "${Environment.DIRECTORY_DOWNLOADS}/$OUTPUT_DIR/$dirName"
 
         for (src in files) {
+            if (!src.exists() || !src.canRead()) {
+                return Result(false, "No se puede leer el archivo: ${src.absolutePath}")
+            }
+
             resolver.delete(
                 downloads,
                 "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
@@ -62,21 +67,29 @@ object ApkExtractor {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
+
             val uri = resolver.insert(downloads, values)
-                ?: return Result(false, "No se pudo crear ${src.name}")
+                ?: return Result(false, "No se pudo crear el archivo ${src.name} en MediaStore")
 
             try {
                 resolver.openOutputStream(uri)?.use { out ->
-                    src.inputStream().use { input -> input.copyTo(out) }
-                } ?: return Result(false, "No se pudo escribir ${src.name}")
+                    src.inputStream().use { input ->
+                        input.copyTo(out)
+                        out.flush()
+                    }
+                } ?: return Result(false, "No se pudo abrir el flujo de escritura para ${src.name}")
+
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                val rowsUpdated = resolver.update(uri, values, null, null)
+                if (rowsUpdated <= 0) {
+                    resolver.delete(uri, null, null)
+                    return Result(false, "No se pudo finalizar la escritura de ${src.name}")
+                }
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
                 return Result(false, "Error al copiar ${src.name}: ${e.message}")
             }
-
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
         }
 
         return Result(true, "OK: ${files.size} APK en Download/$OUTPUT_DIR/$dirName")

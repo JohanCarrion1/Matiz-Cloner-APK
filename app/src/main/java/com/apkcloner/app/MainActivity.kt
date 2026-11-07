@@ -201,6 +201,11 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread { showStatus(step) }
                     }
                 }
+                
+                if (!result.apkFile.exists() || result.apkFile.length() == 0L) {
+                    throw Exception("El archivo APK generado no es válido")
+                }
+                
                 showStatus("Guardando ${result.packageName} en Descargas…")
                 val savedPath = withContext(Dispatchers.IO) {
                     CloneManager.saveToDownloads(
@@ -217,13 +222,27 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 val message = e.message ?: e.javaClass.simpleName
                 showStatus("Error: $message")
-                Snackbar.make(binding.root, "Error al clonar: $message", Snackbar.LENGTH_LONG)
-                    .setAction("OK") {}
-                    .show()
+                runOnUiThread {
+                    Snackbar.make(binding.root, "Error al clonar: $message", Snackbar.LENGTH_LONG)
+                        .setAction("Detalles") {
+                            showErrorDetails(e)
+                        }
+                        .show()
+                }
             } finally {
                 setBusy(false)
             }
         }
+    }
+
+    private fun showErrorDetails(e: Exception) {
+        val stackTrace = e.stackTraceToString()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Detalles del error")
+            .setMessage("${e.javaClass.simpleName}: ${e.message}\n\n$stackTrace")
+            .setPositiveButton("OK", null)
+            .create()
+        dialog.show()
     }
 
     private fun showCloneDoneDialog(result: ClonePipeline.Result, savedPath: String) {
@@ -259,10 +278,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun needsStoragePermission(): Boolean =
-        Build.VERSION.SDK_INT <= 28 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+    private fun needsStoragePermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+        }
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
+    }
+    
+    private fun needsInstallPermission(): Boolean =
+        !installManager.canInstall()
 
     private fun onExtractAllClick() {
         if (extractJob?.isActive == true) {

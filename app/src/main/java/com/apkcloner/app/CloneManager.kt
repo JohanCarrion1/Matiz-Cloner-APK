@@ -45,15 +45,27 @@ object CloneManager {
         suffix: String,
         progress: (String) -> Unit
     ): ClonePipeline.Result {
-        val keystore = context.assets.open(KEYSTORE_ASSET).use { it.readBytes() }
-        val signer = CloneSigner(
-            keystore,
-            KEYSTORE_PASS.toCharArray(),
-            KEY_ALIAS,
-            KEYSTORE_PASS.toCharArray()
-        )
+        val keystore = try {
+            context.assets.open(KEYSTORE_ASSET).use { it.readBytes() }
+        } catch (e: Exception) {
+            throw CloneException("No se encontró el archivo de keystore: $KEYSTORE_ASSET. Verifica que el archivo exista en assets/")
+        }
+        
+        val signer = try {
+            CloneSigner(
+                keystore,
+                KEYSTORE_PASS.toCharArray(),
+                KEY_ALIAS,
+                KEYSTORE_PASS.toCharArray()
+            )
+        } catch (e: Exception) {
+            throw CloneException("Error al cargar el keystore: contraseña incorrecta o archivo corrupto. Detalles: ${e.message}")
+        }
+        
         val workDir = File(context.cacheDir, "clone_work")
-        workDir.mkdirs()
+        if (!workDir.exists() && !workDir.mkdirs()) {
+            throw CloneException("No se pudo crear el directorio de trabajo: ${workDir.absolutePath}")
+        }
         val pipeline = ClonePipeline(workDir, signer)
 
         val sources = ArrayList<File>()
@@ -74,42 +86,59 @@ object CloneManager {
         if (Build.VERSION.SDK_INT >= 29) {
             val resolver = context.contentResolver
             val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            
             resolver.delete(
                 downloads,
                 "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
                     "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
                 arrayOf(fileName, "$relPath%")
             )
+            
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
+            
             val uri = resolver.insert(downloads, values)
-                ?: throw CloneException("No se pudo crear el archivo en Descargas")
+                ?: throw CloneException("No se pudo crear el archivo en Descargas. Verifica los permisos.")
+            
             try {
                 resolver.openOutputStream(uri)?.use { out ->
-                    src.inputStream().use { it.copyTo(out) }
-                } ?: throw CloneException("No se pudo escribir en Descargas")
+                    src.inputStream().use { input ->
+                        input.copyTo(out)
+                        out.flush()
+                    }
+                } ?: throw CloneException("No se pudo abrir el flujo de escritura en Descargas")
+                
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                val rowsUpdated = resolver.update(uri, values, null, null)
+                if (rowsUpdated <= 0) {
+                    throw CloneException("No se pudo finalizar la escritura del archivo")
+                }
+                
+                return uri.toString()
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
-                throw e
+                throw CloneException("Error al guardar el archivo: ${e.message}", e)
             }
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
         } else {
             val dir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                 OUTPUT_DIR
             )
-            if (!dir.isDirectory && !dir.mkdirs()) {
-                throw CloneException("No se pudo crear el directorio de destino")
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw CloneException("No se pudo crear el directorio: ${dir.absolutePath}")
             }
-            src.copyTo(File(dir, fileName), overwrite = true)
+            val dest = File(dir, fileName)
+            src.copyTo(dest, overwrite = true)
+            if (!dest.exists() || dest.length() == 0L) {
+                throw CloneException("El archivo copiado está vacío o no se creó")
+            }
+            return dest.absolutePath
         }
-        return "Download/$OUTPUT_DIR/$fileName"
     }
 
     fun cloneFileName(appName: String): String {

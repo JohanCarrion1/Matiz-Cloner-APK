@@ -27,11 +27,9 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          android-version: 34
-          ndk-version: 26.2.11394342
-          cmake-version: 3.22.1
-          build-tools-version: 34.0.0
-          accept-licenses: yes
+          cmdline-tools-version: 12266719
+          packages: platforms;android-34 build-tools;34.0.0 platform-tools
+          accept-android-sdk-licenses: true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

@@ -242,7 +242,7 @@ object CloneManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     val pm = context.packageManager
-                    val packageInfo = pm.getPackageInfo(packageName, 0)
+                    val packageInfo = pm.getPackageInfo(packageName, PackageManager.MATCH_ALL)
                     val apkPath = packageInfo.applicationInfo.sourceDir
                     
                     // Try to copy the file to our cache directory
@@ -265,7 +265,20 @@ object CloneManager {
                                 return cachedApk
                             }
                         } catch (e2: Exception) {
-                            // Ignore
+                            // Try using file:// URI
+                            try {
+                                val fileUri = android.net.Uri.fromFile(File(apkPath))
+                                context.contentResolver.openInputStream(fileUri)?.use { input ->
+                                    FileOutputStream(cachedApk).use { output ->
+                                        input.copyTo(output)
+                                    }
+                                }
+                                if (cachedApk.exists() && cachedApk.length() > 0L) {
+                                    return cachedApk
+                                }
+                            } catch (e3: Exception) {
+                                // Ignore
+                            }
                         }
                     }
                 } catch (e: Exception) {

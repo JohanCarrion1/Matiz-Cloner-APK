@@ -17,7 +17,7 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../app-release-keystore.jks")
+            storeFile = file("${project.rootDir}/app-release-keystore.jks")
             storePassword = "apkcloner123"
             keyAlias = "apkcloner"
             keyPassword = "apkcloner123"

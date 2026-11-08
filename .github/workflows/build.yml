@@ -72,13 +72,13 @@ jobs:
             echo "✓ Release APK generated"
             ls -lh app/build/outputs/apk/release/app-release.apk
             
-            # Verify APK signature using jarsigner
-            echo "Verifying APK signature..."
-            jarsigner -verify -verbose -certs -keystore app-release-keystore.jks -storepass apkcloner123 app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed"
+            # Verify APK signature using apksigner (more reliable for APKs)
+            echo "Verifying APK signature with apksigner..."
+            java -jar $ANDROID_HOME/cmdline-tools/latest/bin/apksigner.jar verify --print-certs app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed with apksigner"
             
             # Check if APK is valid using aapt2
             echo "Checking APK badging..."
-            $ANDROID_HOME/build-tools/34.0.0/aapt2 dump badging app/build/outputs/apk/release/app-release.apk || true
+            $ANDROID_HOME/build-tools/34.0.0/aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -20 || true
           else
             echo "✗ Release APK not found"
             exit 1

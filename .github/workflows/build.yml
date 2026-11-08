@@ -74,7 +74,7 @@ jobs:
             
             # Verify APK signature using apksigner (more reliable for APKs)
             echo "Verifying APK signature with apksigner..."
-            java -jar $ANDROID_HOME/cmdline-tools/latest/bin/apksigner.jar verify --print-certs app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed with apksigner"
+            java -jar $ANDROID_HOME/tools/bin/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed with apksigner"
             
             # Check if APK is valid using aapt2
             echo "Checking APK badging..."

@@ -31,23 +31,23 @@ jobs:
           packages: platforms;android-34 build-tools;34.0.0 platform-tools
           accept-android-sdk-licenses: true
 
-      - name: Generate or verify keystore
+      - name: Generate keystore
         run: |
-          if [ ! -f app-release-keystore.jks ]; then
-            echo "Generating new keystore..."
-            keytool -genkeypair -v \
-              -keystore app-release-keystore.jks \
-              -storepass apkcloner123 \
-              -keypass apkcloner123 \
-              -alias apkcloner \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=APK Cloner, OU=Development, O=APK Cloner, L=Unknown, ST=Unknown, C=US"
-          else
-            echo "Keystore already exists"
-          fi
+          echo "Generating new keystore..."
+          keytool -genkeypair -v \
+            -keystore app-release-keystore.jks \
+            -storepass apkcloner123 \
+            -keypass apkcloner123 \
+            -alias apkcloner \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=APK Cloner, OU=Development, O=APK Cloner, L=Unknown, ST=Unknown, C=US"
           ls -lh app-release-keystore.jks
+          
+      - name: Verify keystore
+        run: |
+          keytool -list -v -keystore app-release-keystore.jks -storepass apkcloner123 -alias apkcloner
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -72,11 +72,13 @@ jobs:
             echo "✓ Release APK generated"
             ls -lh app/build/outputs/apk/release/app-release.apk
             
-            # Verify APK signature
-            keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk || true
+            # Verify APK signature using jarsigner
+            echo "Verifying APK signature..."
+            jarsigner -verify -verbose -certs -keystore app-release-keystore.jks -storepass apkcloner123 app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed"
             
-            # Check if APK is valid
-            aapt dump badging app/build/outputs/apk/release/app-release.apk || true
+            # Check if APK is valid using aapt2
+            echo "Checking APK badging..."
+            $ANDROID_HOME/build-tools/34.0.0/aapt2 dump badging app/build/outputs/apk/release/app-release.apk || true
           else
             echo "✗ Release APK not found"
             exit 1

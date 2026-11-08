@@ -290,25 +290,50 @@ object CloneManager {
                 // Ignore
             }
             
-            // Method 5: Try app's private directory (for user apps)
+            // Method 5: Try app's private directory (requires root)
             try {
-                val appDir = File("/data/app/$packageName-*")
-                val baseFiles = appDir.parentFile?.listFiles() ?: arrayOf()
-                for (dir in baseFiles) {
-                    if (dir.name.startsWith("$packageName-")) {
-                        val apkFile = File(dir, "base.apk")
-                        if (apkFile.exists() && apkFile.canRead()) {
-                            // Copy to our work directory since /data is not accessible
-                            val cachedApk = File(workDir, "${packageName}_base.apk")
-                            apkFile.copyTo(cachedApk, overwrite = true)
-                            if (cachedApk.exists() && cachedApk.length() > 0L) {
-                                return cachedApk
+                val appDir = File("/data/app/")
+                if (appDir.exists() && appDir.canRead()) {
+                    val baseFiles = appDir.listFiles() ?: arrayOf()
+                    for (dir in baseFiles) {
+                        if (dir.name.startsWith("$packageName-") || dir.name == packageName) {
+                            val apkFile = File(dir, "base.apk")
+                            if (apkFile.exists() && apkFile.canRead()) {
+                                // Copy to our work directory since /data is not accessible
+                                val cachedApk = File(workDir, "${packageName}_base.apk")
+                                apkFile.copyTo(cachedApk, overwrite = true)
+                                if (cachedApk.exists() && cachedApk.length() > 0L) {
+                                    return cachedApk
+                                }
                             }
                         }
                     }
                 }
             } catch (e: Exception) {
                 // Ignore - /data is not accessible without root
+            }
+            
+            // Method 6: Try common APK extractor directories
+            try {
+                val extractorDirs = listOf(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    File(Environment.getExternalStorageDirectory(), "APK"),
+                    File(Environment.getExternalStorageDirectory(), "apk"),
+                    File(Environment.getExternalStorageDirectory(), "APK_Extractor")
+                )
+                for (dir in extractorDirs) {
+                    if (dir.exists()) {
+                        val files = dir.listFiles() ?: continue
+                        for (file in files) {
+                            if (file.name.contains(packageName, ignoreCase = true) && 
+                                file.name.endsWith(".apk")) {
+                                return file
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore
             }
             
             null

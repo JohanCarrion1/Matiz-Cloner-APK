@@ -214,28 +214,38 @@ object CloneManager {
             }
             
             // Method 2: Try via PackageManager with different flags
-            try {
-                val pm = context.packageManager
-                val flags = PackageManager.MATCH_ALL or PackageManager.GET_META_DATA
-                val appInfo = pm.getApplicationInfo(packageName, flags)
-                val sourceFile = File(appInfo.sourceDir)
-                if (sourceFile.exists() && sourceFile.canRead()) {
-                    return sourceFile
-                }
-            } catch (e: Exception) {
-                // Ignore and try next method
-            }
+            val pm = context.packageManager
+            val flagCombinations = listOf(
+                0,
+                PackageManager.MATCH_ALL,
+                PackageManager.GET_META_DATA,
+                PackageManager.MATCH_ALL or PackageManager.GET_META_DATA,
+                PackageManager.MATCH_UNINSTALLED_PACKAGES,
+                PackageManager.MATCH_ALL or PackageManager.MATCH_UNINSTALLED_PACKAGES
+            )
             
-            // Method 2b: Try with PackageManager.getPackageInfo
-            try {
-                val pm = context.packageManager
-                val packageInfo = pm.getPackageInfo(packageName, PackageManager.MATCH_ALL)
-                val sourceFile = File(packageInfo.applicationInfo.sourceDir)
-                if (sourceFile.exists() && sourceFile.canRead()) {
-                    return sourceFile
+            for (flags in flagCombinations) {
+                try {
+                    val appInfo = pm.getApplicationInfo(packageName, flags)
+                    val sourceFile = File(appInfo.sourceDir)
+                    if (sourceFile.exists() && sourceFile.canRead()) {
+                        return sourceFile
+                    }
+                } catch (e: Exception) {
+                    // Try next flag combination
+                    continue
                 }
-            } catch (e: Exception) {
-                // Ignore
+                
+                try {
+                    val packageInfo = pm.getPackageInfo(packageName, flags)
+                    val sourceFile = File(packageInfo.applicationInfo.sourceDir)
+                    if (sourceFile.exists() && sourceFile.canRead()) {
+                        return sourceFile
+                    }
+                } catch (e: Exception) {
+                    // Try next flag combination
+                    continue
+                }
             }
             
             // Method 3: For Android 10+, try to copy via PackageManager

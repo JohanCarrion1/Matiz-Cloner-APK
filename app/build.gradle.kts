@@ -21,6 +21,7 @@ android {
             storePassword = "apkcloner123"
             keyAlias = "apkcloner"
             keyPassword = "apkcloner123"
+            storeType = "PKCS12"
         }
     }
 

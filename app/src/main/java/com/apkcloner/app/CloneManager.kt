@@ -282,7 +282,22 @@ object CloneManager {
                         }
                     }
                 } catch (e: Exception) {
-                    // Ignore
+                    // Try using PackageManager.getPackageArchiveInfo
+                    try {
+                        val apkFile = File(apkPath)
+                        if (apkFile.exists()) {
+                            val archiveInfo = pm.getPackageArchiveInfo(apkPath, 0)
+                            if (archiveInfo != null) {
+                                // If we can get archive info, try to copy the file
+                                apkFile.copyTo(cachedApk, overwrite = true)
+                                if (cachedApk.exists() && cachedApk.length() > 0L) {
+                                    return cachedApk
+                                }
+                            }
+                        }
+                    } catch (e2: Exception) {
+                        // Ignore
+                    }
                 }
             }
             

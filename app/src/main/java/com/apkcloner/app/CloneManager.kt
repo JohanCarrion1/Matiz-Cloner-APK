@@ -224,9 +224,26 @@ object CloneManager {
                     
                     // Try to copy the file to our cache directory
                     val cachedApk = File(workDir, "${packageName}_${System.currentTimeMillis()}.apk")
-                    File(apkPath).copyTo(cachedApk, overwrite = true)
-                    if (cachedApk.exists() && cachedApk.length() > 0L) {
-                        return cachedApk
+                    try {
+                        File(apkPath).copyTo(cachedApk, overwrite = true)
+                        if (cachedApk.exists() && cachedApk.length() > 0L) {
+                            return cachedApk
+                        }
+                    } catch (e: Exception) {
+                        // Try using URI
+                        try {
+                            val apkUri = android.net.Uri.parse(apkPath)
+                            context.contentResolver.openInputStream(apkUri)?.use { input ->
+                                FileOutputStream(cachedApk).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            if (cachedApk.exists() && cachedApk.length() > 0L) {
+                                return cachedApk
+                            }
+                        } catch (e2: Exception) {
+                            // Ignore
+                        }
                     }
                 } catch (e: Exception) {
                     // Ignore

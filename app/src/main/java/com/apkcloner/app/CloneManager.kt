@@ -267,6 +267,27 @@ object CloneManager {
                 // Ignore
             }
             
+            // Method 5: Try app's private directory (for user apps)
+            try {
+                val appDir = File("/data/app/$packageName-*")
+                val baseFiles = appDir.parentFile?.listFiles() ?: arrayOf()
+                for (dir in baseFiles) {
+                    if (dir.name.startsWith("$packageName-")) {
+                        val apkFile = File(dir, "base.apk")
+                        if (apkFile.exists() && apkFile.canRead()) {
+                            // Copy to our work directory since /data is not accessible
+                            val cachedApk = File(workDir, "${packageName}_base.apk")
+                            apkFile.copyTo(cachedApk, overwrite = true)
+                            if (cachedApk.exists() && cachedApk.length() > 0L) {
+                                return cachedApk
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore - /data is not accessible without root
+            }
+            
             null
         } catch (e: Exception) {
             null

@@ -201,6 +201,9 @@ object CloneManager {
     /**
      * Attempts to get the APK file for a given package, trying multiple methods.
      * Works on different Android versions.
+     * 
+     * Note: On Android 10+, reading other apps' APKs is restricted by the system.
+     * This method tries all available workarounds.
      */
     private fun tryGetApkFile(context: Context, packageName: String, defaultPath: String, workDir: File): File? {
         return try {
@@ -210,16 +213,29 @@ object CloneManager {
                 return directFile
             }
             
-            // Method 2: Try via PackageManager (works on some Android 10+ devices)
+            // Method 2: Try via PackageManager with different flags
             try {
                 val pm = context.packageManager
-                val appInfo = pm.getApplicationInfo(packageName, 0)
+                val flags = PackageManager.MATCH_ALL or PackageManager.GET_META_DATA
+                val appInfo = pm.getApplicationInfo(packageName, flags)
                 val sourceFile = File(appInfo.sourceDir)
                 if (sourceFile.exists() && sourceFile.canRead()) {
                     return sourceFile
                 }
             } catch (e: Exception) {
                 // Ignore and try next method
+            }
+            
+            // Method 2b: Try with PackageManager.getPackageInfo
+            try {
+                val pm = context.packageManager
+                val packageInfo = pm.getPackageInfo(packageName, PackageManager.MATCH_ALL)
+                val sourceFile = File(packageInfo.applicationInfo.sourceDir)
+                if (sourceFile.exists() && sourceFile.canRead()) {
+                    return sourceFile
+                }
+            } catch (e: Exception) {
+                // Ignore
             }
             
             // Method 3: For Android 10+, try to copy via PackageManager

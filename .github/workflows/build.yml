@@ -47,7 +47,16 @@ jobs:
           
       - name: Verify keystore
         run: |
+          echo "Listing keystore contents..."
+          keytool -list -v -keystore app-release-keystore.jks -storepass apkcloner123
+          echo ""
+          echo "Checking alias..."
           keytool -list -v -keystore app-release-keystore.jks -storepass apkcloner123 -alias apkcloner
+          
+      - name: Copy keystore to app directory
+        run: |
+          cp app-release-keystore.jks app/app-release-keystore.jks
+          ls -lh app/app-release-keystore.jks
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

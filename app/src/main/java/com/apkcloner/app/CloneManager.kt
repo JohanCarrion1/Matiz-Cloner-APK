@@ -92,30 +92,34 @@ object CloneManager {
         val sources = ArrayList<File>()
         
         try {
-            val sourceFile = File(entry.sourceDir)
-            if (sourceFile.exists() && sourceFile.canRead()) {
+            val sourceFile = tryGetApkFile(context, entry.packageName, entry.sourceDir, workDir)
+            if (sourceFile != null) {
                 sources.add(sourceFile)
+                progress("APK principal encontrado: ${sourceFile.name}")
             } else {
-                throw CloneException("No se puede leer el APK principal: ${entry.sourceDir}. " +
-                    "En Android 10+, necesitas permisos especiales para leer APKs de otras apps.")
+                throw CloneException("No se puede leer el APK principal de ${entry.appName}. " +
+                    "En Android 10+, no se puede leer el APK de otras apps sin permisos especiales.")
             }
             
             entry.splitDirs?.forEach { splitDir ->
-                val splitFile = File(splitDir)
-                if (splitFile.exists() && splitFile.canRead()) {
+                val splitFile = tryGetApkFile(context, entry.packageName, splitDir, workDir)
+                if (splitFile != null) {
                     sources.add(splitFile)
+                    progress("Split APK encontrado: ${splitFile.name}")
                 } else {
                     progress("Advertencia: No se puede leer el split APK: $splitDir")
                 }
             }
             
             if (sources.isEmpty()) {
-                throw CloneException("No se pudo leer ningún APK de la app ${entry.appName}. " +
-                    "Verifica que la app esté instalada y que tengas permisos para leer su APK.")
+                throw CloneException("No se pudo leer ningún APK de ${entry.appName}. " +
+                    "Verifica que la app esté instalada y que tengas permisos para leer sus APKs.")
             }
         } catch (e: SecurityException) {
             throw CloneException("Permiso denegado al intentar leer el APK: ${e.message}. " +
-                "En Android 10+, necesitas el permiso READ_EXTERNAL_STORAGE y la app debe estar en almacenamiento externo.")
+                "En Android 10+, necesitas permisos especiales para leer APKs de otras apps.")
+        } catch (e: Exception) {
+            throw CloneException("Error al obtener el APK: ${e.message}")
         }
 
         return pipeline.clone(
@@ -184,6 +188,71 @@ object CloneManager {
                 throw CloneException("El archivo copiado está vacío o no se creó")
             }
             return dest.absolutePath
+        }
+    }
+
+    /**
+     * Attempts to get the APK file for a given package, trying multiple methods.
+     * Works on different Android versions.
+     */
+    private fun tryGetApkFile(context: Context, packageName: String, defaultPath: String, workDir: File): File? {
+        return try {
+            // Method 1: Try direct file access (works on Android 9 and below)
+            val directFile = File(defaultPath)
+            if (directFile.exists() && directFile.canRead()) {
+                return directFile
+            }
+            
+            // Method 2: Try via PackageManager (works on some Android 10+ devices)
+            try {
+                val pm = context.packageManager
+                val appInfo = pm.getApplicationInfo(packageName, 0)
+                val sourceFile = File(appInfo.sourceDir)
+                if (sourceFile.exists() && sourceFile.canRead()) {
+                    return sourceFile
+                }
+            } catch (e: Exception) {
+                // Ignore and try next method
+            }
+            
+            // Method 3: For Android 10+, try to copy via PackageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val pm = context.packageManager
+                    val packageInfo = pm.getPackageInfo(packageName, 0)
+                    val apkPath = packageInfo.applicationInfo.sourceDir
+                    
+                    // Try to copy the file to our cache directory
+                    val cachedApk = File(workDir, "${packageName}_${System.currentTimeMillis()}.apk")
+                    File(apkPath).copyTo(cachedApk, overwrite = true)
+                    if (cachedApk.exists() && cachedApk.length() > 0L) {
+                        return cachedApk
+                    }
+                } catch (e: Exception) {
+                    // Ignore
+                }
+            }
+            
+            // Method 4: Try using public directory
+            try {
+                val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                val possiblePaths = listOf(
+                    "$publicDir/$packageName.apk",
+                    "$publicDir/${packageName.replace(".", "_")}.apk"
+                )
+                for (path in possiblePaths) {
+                    val file = File(path)
+                    if (file.exists() && file.canRead()) {
+                        return file
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore
+            }
+            
+            null
+        } catch (e: Exception) {
+            null
         }
     }
 

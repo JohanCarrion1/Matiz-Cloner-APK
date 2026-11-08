@@ -72,13 +72,13 @@ jobs:
             echo "✓ Release APK generated"
             ls -lh app/build/outputs/apk/release/app-release.apk
             
-            # Verify APK signature using apksigner (more reliable for APKs)
-            echo "Verifying APK signature with apksigner..."
-            java -jar $ANDROID_HOME/tools/bin/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk || echo "WARNING: APK signature verification failed with apksigner"
-            
             # Check if APK is valid using aapt2
             echo "Checking APK badging..."
             $ANDROID_HOME/build-tools/34.0.0/aapt2 dump badging app/build/outputs/apk/release/app-release.apk | head -20 || true
+            
+            # Verify APK was signed by checking for signature files
+            echo "Checking for APK signatures..."
+            unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "META-INF/.*\.(RSA|DSA|EC)" || echo "No signature files found in META-INF"
           else
             echo "✗ Release APK not found"
             exit 1

@@ -69,8 +69,33 @@ object CloneManager {
         val pipeline = ClonePipeline(workDir, signer)
 
         val sources = ArrayList<File>()
-        sources.add(File(entry.sourceDir))
-        entry.splitDirs?.forEach { sources.add(File(it)) }
+        
+        try {
+            val sourceFile = File(entry.sourceDir)
+            if (sourceFile.exists() && sourceFile.canRead()) {
+                sources.add(sourceFile)
+            } else {
+                throw CloneException("No se puede leer el APK principal: ${entry.sourceDir}. " +
+                    "En Android 10+, necesitas permisos especiales para leer APKs de otras apps.")
+            }
+            
+            entry.splitDirs?.forEach { splitDir ->
+                val splitFile = File(splitDir)
+                if (splitFile.exists() && splitFile.canRead()) {
+                    sources.add(splitFile)
+                } else {
+                    progress("Advertencia: No se puede leer el split APK: $splitDir")
+                }
+            }
+            
+            if (sources.isEmpty()) {
+                throw CloneException("No se pudo leer ningún APK de la app ${entry.appName}. " +
+                    "Verifica que la app esté instalada y que tengas permisos para leer su APK.")
+            }
+        } catch (e: SecurityException) {
+            throw CloneException("Permiso denegado al intentar leer el APK: ${e.message}. " +
+                "En Android 10+, necesitas el permiso READ_EXTERNAL_STORAGE y la app debe estar en almacenamiento externo.")
+        }
 
         return pipeline.clone(
             sourceApks = sources,

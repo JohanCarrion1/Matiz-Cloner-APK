@@ -95,10 +95,17 @@ object CloneManager {
             val sourceFile = tryGetApkFile(context, entry.packageName, entry.sourceDir, workDir)
             if (sourceFile != null) {
                 sources.add(sourceFile)
-                progress("APK principal encontrado: ${sourceFile.name}")
+                progress("✓ APK principal encontrado: ${sourceFile.name}")
             } else {
-                throw CloneException("No se puede leer el APK principal de ${entry.appName}. " +
-                    "En Android 10+, no se puede leer el APK de otras apps sin permisos especiales.")
+                throw CloneException(
+                    "No se puede leer el APK de ${entry.appName}.\n\n" +
+                    "En Android 10 o superior, el sistema no permite leer APKs de otras apps.\n\n" +
+                    "Soluciones:\n" +
+                    "1. Usa Android 9 o inferior\n" +
+                    "2. Ten root en tu dispositivo\n" +
+                    "3. Copia manualmente el APK a la carpeta Descargas\n" +
+                    "4. Usa una app como 'APK Extractor' para extraer el APK primero"
+                )
             }
             
             entry.splitDirs?.forEach { splitDir ->

@@ -36,17 +36,17 @@ class ClonePipeline(
             src.copyTo(File(inputDir, src.name), overwrite = true)
         }
 
-        progress("Combinando APKs (${staged.size})…")
+        progress("Cargando APK(s)…")
         val bundle = ApkBundle()
         var merged: ApkModule? = null
         try {
             if (staged.size == 1) {
                 progress("Cargando APK único…")
-                merged = ApkModule().apply {
-                    loadApk(staged[0])
-                    apkSignatureBlock = null
-                }
+                merged = ApkModule()
+                merged.loadApk(staged[0])
+                merged.apkSignatureBlock = null
             } else {
+                progress("Combinando ${staged.size} APKs…")
                 bundle.loadApkDirectory(inputDir)
                 merged = bundle.mergeModules(false)
                 merged.apkSignatureBlock = null

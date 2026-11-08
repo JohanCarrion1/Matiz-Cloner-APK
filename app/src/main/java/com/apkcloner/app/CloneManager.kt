@@ -48,18 +48,39 @@ object CloneManager {
         val keystore = try {
             context.assets.open(KEYSTORE_ASSET).use { it.readBytes() }
         } catch (e: Exception) {
-            throw CloneException("No se encontró el archivo de keystore: $KEYSTORE_ASSET. Verifica que el archivo exista en assets/")
+            progress("Generando keystore temporal...")
+            KeystoreHelper.createKeystore()
+        }
+        
+        val keystorePass = try {
+            KEYSTORE_PASS
+        } catch (e: Exception) {
+            KeystoreHelper.getKeystorePassword()
+        }
+        
+        val keyAlias = try {
+            KEY_ALIAS
+        } catch (e: Exception) {
+            KeystoreHelper.getKeyAlias()
+        }
+        
+        val keyPass = try {
+            KEYSTORE_PASS
+        } catch (e: Exception) {
+            KeystoreHelper.getKeyPassword()
         }
         
         val signer = try {
             CloneSigner(
                 keystore,
-                KEYSTORE_PASS.toCharArray(),
-                KEY_ALIAS,
-                KEYSTORE_PASS.toCharArray()
+                keystorePass.toCharArray(),
+                keyAlias,
+                keyPass.toCharArray()
             )
+        } catch (e: CloneException) {
+            throw e
         } catch (e: Exception) {
-            throw CloneException("Error al cargar el keystore: contraseña incorrecta o archivo corrupto. Detalles: ${e.message}")
+            throw CloneException("Error al cargar el keystore: ${e.message}. Intentando generar uno nuevo...")
         }
         
         val workDir = File(context.cacheDir, "clone_work")

@@ -17,10 +17,7 @@ android {
 
     signingConfigs {
         create("release") {
-            val keystoreFile = file("${project.rootDir}/app-release-keystore.jks")
-            println("Keystore path: ${keystoreFile.absolutePath}")
-            println("Keystore exists: ${keystoreFile.exists()}")
-            storeFile = keystoreFile
+            storeFile = file("${project.rootDir}/app-release-keystore.jks")
             storePassword = "apkcloner123"
             keyAlias = "apkcloner"
             keyPassword = "apkcloner123"

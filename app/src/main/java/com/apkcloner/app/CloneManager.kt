@@ -10,7 +10,9 @@ import android.provider.MediaStore
 import com.apkcloner.app.core.ClonePipeline
 import com.apkcloner.app.core.CloneException
 import com.apkcloner.app.core.CloneSigner
+import com.apkcloner.app.core.KeystoreHelper
 import java.io.File
+import java.io.FileOutputStream
 
 object CloneManager {
 
@@ -254,9 +256,9 @@ object CloneManager {
                     val pm = context.packageManager
                     val packageInfo = pm.getPackageInfo(packageName, PackageManager.MATCH_ALL)
                     val apkPath = packageInfo.applicationInfo.sourceDir
+                    val cachedApk = File(workDir, "${packageName}_${System.currentTimeMillis()}.apk")
                     
                     // Try to copy the file to our cache directory
-                    val cachedApk = File(workDir, "${packageName}_${System.currentTimeMillis()}.apk")
                     try {
                         File(apkPath).copyTo(cachedApk, overwrite = true)
                         if (cachedApk.exists() && cachedApk.length() > 0L) {
@@ -291,7 +293,7 @@ object CloneManager {
                             }
                         }
                     }
-                } catch (e: Exception) {
+                    
                     // Try using PackageManager.getPackageArchiveInfo
                     try {
                         val apkFile = File(apkPath)
@@ -308,6 +310,8 @@ object CloneManager {
                     } catch (e2: Exception) {
                         // Ignore
                     }
+                } catch (e: Exception) {
+                    // Ignore
                 }
             }
             

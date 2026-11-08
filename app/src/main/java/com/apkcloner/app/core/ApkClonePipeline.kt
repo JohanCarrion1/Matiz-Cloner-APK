@@ -40,17 +40,15 @@ class ClonePipeline(
         val bundle = ApkBundle()
         var merged: ApkModule? = null
         try {
-            if (staged.size == 1) {
-                progress("Cargando APK único…")
-                merged = ApkModule()
-                merged.loadApk(staged[0])
-                merged.apkSignatureBlock = null
-            } else {
-                progress("Combinando ${staged.size} APKs…")
-                bundle.loadApkDirectory(inputDir)
-                merged = bundle.mergeModules(false)
-                merged.apkSignatureBlock = null
+            // Load all APKs into the bundle
+            bundle.loadApkDirectory(inputDir)
+            merged = bundle.mergeModules(false)
+            
+            if (merged == null) {
+                throw CloneException("No se pudo cargar el APK")
             }
+            
+            merged.apkSignatureBlock = null
 
             progress("Modificando manifiesto…")
             val manifest = merged.androidManifest

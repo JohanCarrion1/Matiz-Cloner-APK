@@ -145,6 +145,19 @@ class MainActivity : AppCompatActivity() {
     private fun render(state: ScreenState) {
         val showingLibrary = model.librarySelected
         val compact = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        binding.controls.orientation = if (compact) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL
+        binding.controls.setPadding(binding.controls.paddingLeft, if (compact) 0 else (16 * resources.displayMetrics.density).toInt(), binding.controls.paddingRight, 0)
+        binding.searchLayout.layoutParams = (binding.searchLayout.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+            width = if (compact) 0 else android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            weight = if (compact) 1f else 0f
+            topMargin = if (compact) 0 else (10 * resources.displayMetrics.density).toInt()
+        }
+        listOf(binding.importButton, binding.systemApps).forEach { control ->
+            control.layoutParams = (control.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+                width = if (compact) android.view.ViewGroup.LayoutParams.WRAP_CONTENT else android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        }
+        binding.statusText.visibility = if (compact || state.status.isBlank()) View.GONE else View.VISIBLE
         binding.sectionTitle.visibility = if (compact) View.GONE else View.VISIBLE
         binding.sectionDescription.visibility = if (compact) View.GONE else View.VISIBLE
         binding.heroCard.visibility = if (resources.getBoolean(R.bool.show_hero) && !showingLibrary && resources.configuration.fontScale < 1.4f) View.VISIBLE else View.GONE

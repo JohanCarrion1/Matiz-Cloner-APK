@@ -25,7 +25,7 @@ class LibraryDeviceTest {
     @After fun cleanup() {
         // UTP uninstalls the test app after the suite; keep diagnostics in shell-owned shared storage.
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.executeShellCommand("mkdir -p /sdcard/Download/apk-cloner-test; cp -R /sdcard/Android/data/${context.packageName}/files/screenshots/. /sdcard/Download/apk-cloner-test/ 2>/dev/null")
+        device.executeShellCommand("sh -c 'mkdir -p /sdcard/Download/apk-cloner-test; cp -R /sdcard/Android/data/${context.packageName}/files/screenshots/. /sdcard/Download/apk-cloner-test/'")
         created.forEach { CloneLibrary(context).remove(it) }
         exportUri?.let { context.contentResolver.delete(it, null, null) }
     }
@@ -93,11 +93,15 @@ class LibraryDeviceTest {
                 assertTrue("Activity must complete the rotation", landscape)
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 device.takeScreenshot(File(screenshots, "04-library-landscape.png"))
-                activity.onActivity {
-                    val list = it.findViewById<android.view.View>(R.id.recycler)
-                    assertTrue("Library must remain usable in landscape (height=${list.height})",
-                        list.height >= 48 * it.resources.displayMetrics.density)
+                var usable = false
+                val layoutDeadline = android.os.SystemClock.elapsedRealtime() + 10000
+                while (!usable && android.os.SystemClock.elapsedRealtime() < layoutDeadline) {
+                    activity.onActivity {
+                        usable = it.findViewById<android.view.View>(R.id.recycler).height >= 48 * it.resources.displayMetrics.density
+                    }
+                    if (!usable) android.os.SystemClock.sleep(100)
                 }
+                assertTrue("Library must remain usable in landscape", usable)
             } finally { device.setOrientationNatural() }
             device.executeShellCommand("cmd uimode night yes")
             try {
@@ -141,6 +145,9 @@ class LibraryDeviceTest {
                 assertEquals("Mi clon personal", context.packageManager.getApplicationLabel(info).toString())
                 val launch = context.packageManager.getLaunchIntentForPackage(clonePackage)
                 assertNotNull(launch)
+                // Package visibility can precede the final PackageInstaller callback. Let it return focus first.
+                device.waitForIdle()
+                android.os.SystemClock.sleep(1500)
                 context.startActivity(launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 assertTrue("The renamed app must launch", device.wait(Until.hasObject(By.pkg(clonePackage)), 15000))
             }

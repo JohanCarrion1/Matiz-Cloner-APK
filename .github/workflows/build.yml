@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, 'codex/**']
+    branches: [main]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: apk-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -107,13 +107,18 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: bash ./gradlew --no-daemon connectedDebugAndroidTest
+          script: |
+            bash ./gradlew --no-daemon connectedDebugAndroidTest
+            mkdir -p artifacts/screenshots
+            adb pull /sdcard/Android/data/com.apkcloner.app/files/screenshots artifacts/screenshots
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: device-reports
-          path: app/build/reports/androidTests/
+          path: |
+            app/build/reports/androidTests/
+            artifacts/screenshots/
 
   release:
     needs: [build, device-tests]

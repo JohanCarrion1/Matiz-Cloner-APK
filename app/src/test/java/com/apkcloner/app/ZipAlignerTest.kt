@@ -13,7 +13,7 @@ class ZipAlignerTest {
         val out = File("build/test-work/aligner-out.apk")
         out.parentFile.mkdirs()
         out.delete()
-        ZipAligner().align(File("src/test/resources/fixtures/base.apk"), out)
+        ZipAligner().align(File("build/generated/fixtures/base.apk"), out)
         assertTrue(out.exists())
 
         val so = TestZipUtil.dataOffset(out, "lib/arm64-v8a/libfixture.so")

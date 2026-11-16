@@ -57,7 +57,7 @@ class LibraryDeviceTest {
         try {
             repository.add(File(context.cacheDir, "does-not-exist.apk"), "Missing", "test.missing")
             fail("Copy should fail")
-        } catch (_: java.io.FileNotFoundException) { }
+        } catch (_: kotlin.io.NoSuchFileException) { }
         assertEquals(before, repository.list())
     }
 
@@ -67,11 +67,55 @@ class LibraryDeviceTest {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
+            val screenshots = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+            device.waitForIdle()
+            device.takeScreenshot(File(screenshots, "01-applications.png"))
             device.findObject(By.text("Mis APK")).click()
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
             activity.recreate()
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
             assertTrue(device.wait(Until.hasObject(By.text("Reinstalar")), 10000))
+            device.waitForIdle()
+            device.takeScreenshot(File(screenshots, "02-library.png"))
         }
     }
+
+    @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val clonePackage = "${context.packageName}.validationclone"
+        fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand(command).use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+            }
+        shell("pm uninstall $clonePackage")
+        shell("appops set ${context.packageName} REQUEST_INSTALL_PACKAGES allow")
+        val source = context.applicationInfo
+        val entry = AppEntry("APK Cloner", context.packageName, "1.1.1", true, null,
+            source.sourceDir, source.splitSourceDirs)
+        val result = CloneManager.runClone(context, entry, ".validationclone", "Mi clon personal") { }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
+                InstallManager(context).install(result.apkFile, result.packageName)
+                val install = device.wait(Until.findObject(By.text("Install")), 30000)
+                assertNotNull("Android must request installation confirmation", install)
+                install.click()
+                val deadline = android.os.SystemClock.elapsedRealtime() + 30000
+                while (!CloneManager.isInstalled(context, clonePackage) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    android.os.SystemClock.sleep(250)
+                }
+                assertTrue("The clone must install alongside the original", CloneManager.isInstalled(context, clonePackage))
+                val info = context.packageManager.getApplicationInfo(clonePackage, 0)
+                assertEquals("Mi clon personal", context.packageManager.getApplicationLabel(info).toString())
+                val launch = context.packageManager.getLaunchIntentForPackage(clonePackage)
+                assertNotNull(launch)
+                context.startActivity(launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                assertTrue("The renamed app must launch", device.wait(Until.hasObject(By.pkg(clonePackage)), 15000))
+            }
+        } finally {
+            result.apkFile.parentFile?.deleteRecursively()
+            shell("pm uninstall $clonePackage")
+        }
+    }
+
 }

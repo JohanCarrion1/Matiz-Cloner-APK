@@ -23,6 +23,9 @@ class LibraryDeviceTest {
     private var exportUri: Uri? = null
 
     @After fun cleanup() {
+        // UTP uninstalls the test app after the suite; keep diagnostics in shell-owned shared storage.
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("mkdir -p /sdcard/Download/apk-cloner-test; cp -R /sdcard/Android/data/${context.packageName}/files/screenshots/. /sdcard/Download/apk-cloner-test/ 2>/dev/null")
         created.forEach { CloneLibrary(context).remove(it) }
         exportUri?.let { context.contentResolver.delete(it, null, null) }
     }
@@ -81,10 +84,20 @@ class LibraryDeviceTest {
                 device.setOrientationLeft()
                 assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
                 device.waitForIdle()
-                val list = device.findObject(By.res("com.apkcloner.app", "recycler"))
-                assertNotNull(list)
-                assertTrue("Library must remain usable in landscape", list.visibleBounds.height() > 100)
+                val deadline = android.os.SystemClock.elapsedRealtime() + 10000
+                var landscape = false
+                while (!landscape && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    activity.onActivity { landscape = it.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+                    if (!landscape) android.os.SystemClock.sleep(100)
+                }
+                assertTrue("Activity must complete the rotation", landscape)
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 device.takeScreenshot(File(screenshots, "04-library-landscape.png"))
+                activity.onActivity {
+                    val list = it.findViewById<android.view.View>(R.id.recycler)
+                    assertTrue("Library must remain usable in landscape (height=${list.height})",
+                        list.height >= 48 * it.resources.displayMetrics.density)
+                }
             } finally { device.setOrientationNatural() }
             device.executeShellCommand("cmd uimode night yes")
             try {

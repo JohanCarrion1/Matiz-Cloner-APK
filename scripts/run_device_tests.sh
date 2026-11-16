@@ -6,4 +6,8 @@ capture() {
   adb logcat -d > artifacts/device-logcat.txt || true
 }
 trap capture EXIT
-bash ./gradlew --no-daemon connectedDebugAndroidTest
+if [[ "${1:-debug}" == release ]]; then
+  bash ./gradlew --no-daemon -PtestRelease=true connectedReleaseAndroidTest
+else
+  bash ./gradlew --no-daemon connectedDebugAndroidTest
+fi

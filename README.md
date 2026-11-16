@@ -32,6 +32,14 @@ La firma release usa el certificado personal fijo de `app/src/main/assets/cloner
 
 **Importante para migrar desde 1.0:** las últimas compilaciones anteriores generaron un keystore efímero y no lo conservaron en sus artefactos. Android no permite actualizar esas instalaciones con otra firma. Guarda tus APK en Descargas, reinstala APK Cloner una vez e impórtalos; los clones ya instalados no se desinstalan. A partir de 1.1.1, mantén este certificado para poder actualizar sin borrar los datos de APK Cloner.
 
+## Corrección de clonación en 1.1.2
+
+Descarga el APK en **Actions → Build APK → última ejecución correcta → Artifacts → APKCloner-v1.1.2**. Descomprime e instala `APKCloner-v1.1.2.apk` (sin `debug`) para mantener la firma de 1.1.1.
+
+El alineador trabaja por bloques de 64 KiB con un archivo temporal y libera los módulos de recursos antes de firmar. Una prueba procesa dos entradas de 96 MiB en un proceso limitado a 48 MiB. La clonación usa un servicio en primer plano de tipo `dataSync`, una ventana con la etapa actual y una notificación; al finalizar guarda en la biblioteca y ofrece instalar. Las notificaciones son opcionales y se solicitan al clonar en Android 13+.
+
+El menú **Diagnóstico de clonación** permite copiar el resultado o la última etapa registrada. La compatibilidad de Alibaba u otras apps concretas requiere probarlas en el dispositivo, y no se garantiza que sus verificaciones de firma acepten el clon.
+
 ## Compilar y verificar
 
 JDK 17, Android SDK 34, build-tools 34.0.0 y Python 3. Configura `ANDROID_HOME` o un `local.properties` local (no se versiona).
@@ -42,6 +50,8 @@ JDK 17, Android SDK 34, build-tools 34.0.0 y Python 3. Configura `ANDROID_HOME` 
 ```
 
 GitHub ejecuta compilación, pruebas, lint, verificación criptográfica con `apksigner` y comprobación de alineado ZIP. Los APK de pruebas se generan con `aapt2` a partir de los manifiestos de `app/src/test/fixtures`; no dependen de archivos binarios ausentes.
+
+GitHub prueba también el APK release firmado en Android 15, además del debug en Android 14.
 
 Las pruebas verifican cambio de paquete, nombres personalizados en application/activities/aliases, preservación de nombres de clases, fusión de splits, eliminación de flags que impiden instalar, firmas v1/v2 y alineado de librerías. Incluyen el clonado de la propia app cuando se compila antes de ejecutar los tests.
 

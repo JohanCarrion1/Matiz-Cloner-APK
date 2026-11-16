@@ -107,10 +107,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: |
-            bash ./gradlew --no-daemon connectedDebugAndroidTest
-            mkdir -p artifacts/screenshots
-            adb pull /sdcard/Android/data/com.apkcloner.app/files/screenshots artifacts/screenshots
+          script: bash scripts/run_device_tests.sh
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -118,7 +115,7 @@ jobs:
           name: device-reports
           path: |
             app/build/reports/androidTests/
-            artifacts/screenshots/
+            artifacts/
 
   release:
     needs: [build, device-tests]

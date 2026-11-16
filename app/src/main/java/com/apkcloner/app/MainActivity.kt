@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val importApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { model.query = ""; binding.search.setText(""); model.librarySelected = true; selectSection(); model.importApk(it) }
+        uri?.let { model.query = ""; binding.search.setText(""); model.librarySelected = true; binding.navigation.selectedItemId = R.id.nav_library; model.importApk(it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,13 +144,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun render(state: ScreenState) {
         val showingLibrary = model.librarySelected
+        val compact = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        binding.sectionTitle.visibility = if (compact) View.GONE else View.VISIBLE
+        binding.sectionDescription.visibility = if (compact) View.GONE else View.VISIBLE
         binding.heroCard.visibility = if (resources.getBoolean(R.bool.show_hero) && !showingLibrary && resources.configuration.fontScale < 1.4f) View.VISIBLE else View.GONE
         binding.sectionTitle.text = if (showingLibrary) "Mis APK" else "Tus aplicaciones"
         binding.sectionDescription.text = if (showingLibrary) "Tus clones, listos cuando tú quieras." else "Elige una app. Dale su propio espacio."
         binding.searchLayout.hint = if (showingLibrary) "Buscar en tu biblioteca" else "Buscar una aplicación"
         binding.systemApps.visibility = if (showingLibrary) View.GONE else View.VISIBLE
         binding.importButton.visibility = if (showingLibrary) View.VISIBLE else View.GONE
-        binding.permissionCard.visibility = if (showingLibrary && !InstallManager(this).canInstall()) View.VISIBLE else View.GONE
+        binding.permissionCard.visibility = if (showingLibrary && !compact && !InstallManager(this).canInstall()) View.VISIBLE else View.GONE
         binding.progress.visibility = if (state.busy || state.loading) View.VISIBLE else View.GONE
         binding.statusText.text = state.status
         binding.importButton.isEnabled = !state.busy

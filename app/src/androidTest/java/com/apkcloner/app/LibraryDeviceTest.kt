@@ -77,6 +77,21 @@ class LibraryDeviceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Reinstalar")), 10000))
             device.waitForIdle()
             device.takeScreenshot(File(screenshots, "02-library.png"))
+            try {
+                device.setOrientationLeft()
+                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+                device.waitForIdle()
+                val list = device.findObject(By.res("com.apkcloner.app", "recycler"))
+                assertNotNull(list)
+                assertTrue("Library must remain usable in landscape", list.visibleBounds.height() > 100)
+                device.takeScreenshot(File(screenshots, "04-library-landscape.png"))
+            } finally { device.setOrientationNatural() }
+            device.executeShellCommand("cmd uimode night yes")
+            try {
+                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+                device.waitForIdle()
+                device.takeScreenshot(File(screenshots, "05-library-dark.png"))
+            } finally { device.executeShellCommand("cmd uimode night no") }
         }
     }
 
@@ -97,8 +112,12 @@ class LibraryDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
                 InstallManager(context).install(result.apkFile, result.packageName)
-                val install = device.wait(Until.findObject(By.text("Install")), 30000)
-                assertNotNull("Android must request installation confirmation", install)
+                val install = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)install"))), 30000)
+                val diagnostics = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+                device.takeScreenshot(File(diagnostics, "03-install-confirmation.png"))
+                device.dumpWindowHierarchy(File(diagnostics, "install-window.xml"))
+                val message = context.getSharedPreferences("install", Context.MODE_PRIVATE).getString("message", "no callback")
+                assertNotNull("Android confirmation missing; foreground=${device.currentPackageName}; result=$message", install)
                 install.click()
                 val deadline = android.os.SystemClock.elapsedRealtime() + 30000
                 while (!CloneManager.isInstalled(context, clonePackage) && android.os.SystemClock.elapsedRealtime() < deadline) {

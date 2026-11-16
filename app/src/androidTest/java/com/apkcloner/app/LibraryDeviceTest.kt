@@ -77,7 +77,18 @@ class LibraryDeviceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
             activity.recreate()
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
-            assertTrue(device.wait(Until.hasObject(By.text("Reinstalar")), 10000))
+            // The card may extend below the viewport on small screens; verify scrolling reaches its action.
+            var reinstallVisible = device.wait(Until.hasObject(By.text("Reinstalar")), 1500)
+            repeat(12) {
+                if (!reinstallVisible) {
+                    activity.onActivity { screen ->
+                        screen.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler)
+                            .scrollBy(0, (64 * screen.resources.displayMetrics.density).toInt())
+                    }
+                    reinstallVisible = device.wait(Until.hasObject(By.text("Reinstalar")), 500)
+                }
+            }
+            assertTrue("Reinstall action must be reachable by scrolling", reinstallVisible)
             device.waitForIdle()
             device.takeScreenshot(File(screenshots, "02-library.png"))
             try {

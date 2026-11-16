@@ -27,6 +27,49 @@ class MainActivity : AppCompatActivity() {
     private lateinit var apps: AppListAdapter
     private lateinit var library: LibraryAdapter
     private var storageForExtraction = false
+    private var cloningDialog: AlertDialog? = null
+    private var cloningStage: android.widget.TextView? = null
+    private var cloningHidden = false
+
+    override fun onDestroy() {
+        cloningDialog?.dismiss()
+        super.onDestroy()
+    }
+
+    private fun renderCloning(state: ScreenState) {
+        if (!state.cloning) {
+            cloningDialog?.dismiss()
+            cloningDialog = null
+            cloningHidden = false
+            return
+        }
+        if (cloningDialog == null && !cloningHidden) {
+            val content = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                val padding = (24 * resources.displayMetrics.density).toInt()
+                setPadding(padding, padding / 2, padding, padding)
+            }
+            val detail = android.widget.TextView(this).apply {
+                text = "${state.cloneLabel}\nPuedes seguir usando el teléfono. El APK aparecerá en Mis APK al terminar."
+            }
+            content.addView(detail)
+            content.addView(com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+                isIndeterminate = true
+            }, android.widget.LinearLayout.LayoutParams(-1, (4 * resources.displayMetrics.density).toInt()).apply {
+                topMargin = (20 * resources.displayMetrics.density).toInt()
+                bottomMargin = topMargin
+            })
+            cloningStage = android.widget.TextView(this)
+            content.addView(cloningStage)
+            cloningDialog = MaterialAlertDialogBuilder(this).setTitle("Clonando app")
+                .setView(content).setCancelable(false)
+                .setNegativeButton("Continuar en segundo plano") { _, _ -> cloningHidden = true; cloningDialog = null }
+                .create().also { it.show() }
+        }
+        cloningStage?.text = state.status
+    }
+
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val id = model.pendingExportId
@@ -82,6 +125,15 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.inflateMenu(R.menu.main_actions)
         binding.toolbar.setOnMenuItemClickListener {
             when (it.itemId) {
+                R.id.action_diagnostics -> {
+                    val report = java.io.File(filesDir, "last-clone.txt").takeIf { it.exists() }?.readText()
+                        ?: "Todavía no hay un intento de clonación registrado."
+                    MaterialAlertDialogBuilder(this).setTitle("Diagnóstico de clonación").setMessage(report)
+                        .setPositiveButton("Copiar") { _, _ ->
+                            getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("Diagnóstico APK Cloner", report))
+                        }.setNegativeButton("Cerrar", null).show()
+                }
                 R.id.action_refresh -> model.refresh()
                 R.id.action_extract -> confirmExtraction()
                 R.id.action_about -> MaterialAlertDialogBuilder(this)
@@ -143,6 +195,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render(state: ScreenState) {
+        renderCloning(state)
         val showingLibrary = model.librarySelected
         val compact = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         binding.controls.orientation = if (compact) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL
@@ -194,7 +247,8 @@ class MainActivity : AppCompatActivity() {
     private fun showCloneDialog(entry: AppEntry) {
         val form = DialogCloneBinding.inflate(layoutInflater)
         form.originalName.text = entry.appName
-        form.originalIcon.setImageDrawable(entry.icon)
+        form.originalIcon.setImageResource(R.drawable.ic_apps)
+        lifecycleScope.launch { AppIcons.load(applicationContext, entry.packageName)?.let { form.originalIcon.setImageDrawable(it) } }
         form.nameInput.setText("${entry.appName} (Clon)")
         form.suffixInput.setText(model.nextSuffix(entry))
         form.suffixInput.addTextChangedListener { form.previewPackage.text = entry.packageName + it.toString() }
@@ -211,7 +265,14 @@ class MainActivity : AppCompatActivity() {
                     name.isBlank() || name.length > 60 -> form.nameLayout.error = "Escribe un nombre de 1 a 60 caracteres"
                     !ClonePipeline.SUFFIX_REGEX.matches(suffix) -> form.suffixLayout.error = "Usa un sufijo como .clone o .trabajo"
                     model.packageTaken(entry.packageName + suffix) -> form.suffixLayout.error = "Ya existe. Usa otro sufijo para crear un clon independiente."
-                    else -> { dialog.dismiss(); model.clone(entry, suffix, name) }
+                    else -> {
+                        dialog.dismiss()
+                        model.clone(entry, suffix, name)
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                                this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                 }
             }
         }

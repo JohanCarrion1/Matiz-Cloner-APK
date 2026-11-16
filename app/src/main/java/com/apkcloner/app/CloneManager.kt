@@ -37,6 +37,10 @@ object CloneManager {
         sources.firstOrNull { !it.isFile || !it.canRead() }?.let {
             throw CloneException("No se puede leer ${it.name}. Vuelve a cargar la lista de aplicaciones.")
         }
+        val bytes = sources.sumOf { it.length() }
+        check(context.filesDir.usableSpace > bytes * 5) {
+            "No hay espacio suficiente para los archivos temporales y el clon. Libera al menos ${android.text.format.Formatter.formatFileSize(context, bytes * 5)} y vuelve a intentarlo."
+        }
         // Never replace an unreadable split with the base APK or silently omit it.
         val signer = CloneSigner(context.assets.open("cloner.keystore").use { it.readBytes() },
             "cloner123".toCharArray(), "cloner", "cloner123".toCharArray())
@@ -44,6 +48,9 @@ object CloneManager {
         return try {
             ClonePipeline(workDir, signer).clone(sources, entry.packageName, suffix,
                 entry.appName, label, progress)
+        } catch (e: OutOfMemoryError) {
+            workDir.deleteRecursively()
+            throw CloneException("No hay memoria suficiente para clonar esta aplicación en este dispositivo. Prueba una app más pequeña.", e)
         } catch (e: Exception) {
             workDir.deleteRecursively()
             throw e

@@ -1,6 +1,5 @@
 package com.apkcloner.app.core
 
-import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -25,92 +24,78 @@ class ZipAligner {
         var csize: Long,
         val usize: Long,
         var lho: Int,
-        var extra: ByteArray,
-        val data: ByteArray
+        var extra: ByteArray
     )
 
     fun align(input: File, output: File) {
         if (output.exists()) output.delete()
         val records = mutableListOf<Rec>()
 
-        ZipFile(input).use { zip ->
-            val enumeration = zip.entries()
-            while (enumeration.hasMoreElements()) {
-                val entry = enumeration.nextElement()
-                if (entry.isDirectory || isSignatureEntry(entry.name)) continue
-                val raw = zip.getInputStream(entry).use { it.readBytes() }
-                val isLib = isLibrary(entry.name)
-                val (dosDate, dosTime) = toDosTime(entry.time)
-                val crc = CRC32().apply { update(raw) }.value
-                if (isLib) {
-                    records.add(
-                        Rec(
-                            nameBytes = entry.name.toByteArray(Charsets.UTF_8),
-                            method = ZipEntry.STORED,
-                            dosTime = dosTime,
-                            dosDate = dosDate,
-                            crc = crc,
-                            csize = raw.size.toLong(),
-                            usize = raw.size.toLong(),
-                            lho = 0,
-                            extra = entry.extra ?: ByteArray(0),
-                            data = raw
-                        )
-                    )
-                } else {
-                    val method =
-                        if (entry.method == ZipEntry.STORED) ZipEntry.STORED else ZipEntry.DEFLATED
-                    val payload =
-                        if (method == ZipEntry.STORED) raw else deflate(raw)
-                    records.add(
-                        Rec(
-                            nameBytes = entry.name.toByteArray(Charsets.UTF_8),
-                            method = method,
-                            dosTime = dosTime,
-                            dosDate = dosDate,
-                            crc = crc,
-                            csize = payload.size.toLong(),
-                            usize = raw.size.toLong(),
-                            lho = 0,
-                            extra = entry.extra ?: ByteArray(0),
-                            data = if (method == ZipEntry.STORED) raw else payload
-                        )
-                    )
+        // Only metadata stays in RAM. Large DEX/assets/native libraries are streamed through disk.
+        val payload = File.createTempFile("align-payload-", ".tmp", output.absoluteFile.parentFile)
+        try {
+            FileOutputStream(output).use { fos ->
+                val out = DataOutputStream(fos)
+                var offset = 0L
+                ZipFile(input).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory || isSignatureEntry(entry.name)) continue
+                        val method = if (isLibrary(entry.name) || entry.method == ZipEntry.STORED)
+                            ZipEntry.STORED else ZipEntry.DEFLATED
+                        val crc = CRC32()
+                        var size = 0L
+                        val deflater = if (method == ZipEntry.DEFLATED) Deflater(Deflater.DEFAULT_COMPRESSION, true) else null
+                        try {
+                            payload.outputStream().buffered().use { fileOut ->
+                                val target = if (deflater != null) DeflaterOutputStream(fileOut, deflater) else fileOut
+                                zip.getInputStream(entry).use { source ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        crc.update(buffer, 0, count)
+                                        target.write(buffer, 0, count)
+                                        size += count
+                                    }
+                                }
+                                if (target is DeflaterOutputStream) target.finish()
+                            }
+                        } finally { deflater?.end() }
+                        check(entry.size < 0 || size == entry.size) { "Entrada ZIP truncada: ${entry.name}" }
+                        check(entry.crc < 0 || crc.value == entry.crc) { "CRC incorrecto: ${entry.name}" }
+                        val (date, time) = toDosTime(entry.time)
+                        val rec = Rec(entry.name.toByteArray(Charsets.UTF_8), method, time, date,
+                            crc.value, payload.length(), size, offset.toInt(), entry.extra ?: ByteArray(0))
+                        val alignment = if (isLibrary(entry.name)) 16384 else 4
+                        val base = offset + 30L + rec.nameBytes.size + rec.extra.size
+                        var pad = ((alignment - base % alignment) % alignment).toInt()
+                        if (pad in 1..3) pad += alignment
+                        if (pad > 0) {
+                            val field = ByteArray(pad)
+                            field[2] = ((pad - 4) and 0xff).toByte()
+                            field[3] = (((pad - 4) shr 8) and 0xff).toByte()
+                            rec.extra += field
+                        }
+                        check(rec.extra.size <= 65535 && records.size < 65535) { "APK excede los límites ZIP" }
+                        writeLocalHeader(out, rec)
+                        payload.inputStream().use { it.copyTo(out, 64 * 1024) }
+                        records.add(rec)
+                        offset += 30L + rec.nameBytes.size + rec.extra.size + rec.csize
+                        check(offset <= 0xffffffffL && size <= 0xffffffffL) { "APK demasiado grande" }
+                    }
                 }
+                if (records.isEmpty()) throw CloneException("APK sin entradas: $input")
+                val cdStart = offset.toInt()
+                for (rec in records) writeCentralHeader(out, rec)
+                val cdSize = records.sumOf { 46 + it.nameBytes.size + it.extra.size }
+                writeEocd(out, records.size, cdSize, cdStart)
             }
-        }
-        if (records.isEmpty()) throw CloneException("APK sin entradas: $input")
-
-        var offset = 0L
-        for (rec in records) {
-            rec.lho = offset.toInt()
-            val align = if (isLibrary(String(rec.nameBytes, Charsets.UTF_8))) 16384 else 4
-            val base = offset + 30L + rec.nameBytes.size + rec.extra.size
-            var pad = (align - (base % align).toInt()) % align
-            if (pad in 1..3) pad += align
-            if (pad > 0) {
-                val field = ByteArray(pad)
-                field[0] = 0
-                field[1] = 0
-                val size = pad - 4
-                field[2] = (size and 0xff).toByte()
-                field[3] = ((size shr 8) and 0xff).toByte()
-                rec.extra = rec.extra + field
-            }
-            offset += 30L + rec.nameBytes.size + rec.extra.size + rec.csize
-        }
-
-        FileOutputStream(output).use { fos ->
-            val out = DataOutputStream(fos)
-            for (rec in records) {
-                writeLocalHeader(out, rec)
-                out.write(rec.data)
-            }
-            val cdStart = offset.toInt()
-            for (rec in records) writeCentralHeader(out, rec)
-            val cdSize = records.sumOf { 46 + it.nameBytes.size + it.extra.size }
-            writeEocd(out, records.size, cdSize, cdStart)
-        }
+        } catch (e: Throwable) {
+            output.delete()
+            throw e
+        } finally { payload.delete() }
     }
 
 
@@ -182,14 +167,6 @@ class ZipAligner {
 
     private fun isLibrary(name: String): Boolean =
         name.startsWith("lib/") && name.endsWith(".so")
-
-    private fun deflate(data: ByteArray): ByteArray {
-        val bos = ByteArrayOutputStream(data.size / 2)
-        DeflaterOutputStream(bos, Deflater(Deflater.DEFAULT_COMPRESSION, true)).use {
-            it.write(data)
-        }
-        return bos.toByteArray()
-    }
 
     private fun toDosTime(millis: Long): Pair<Int, Int> {
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))

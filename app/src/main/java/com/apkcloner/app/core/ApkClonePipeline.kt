@@ -73,6 +73,11 @@ class ClonePipeline(
             if (unsigned.exists()) unsigned.delete()
             merged.writeApk(unsigned)
 
+            // Resource tables and split modules are no longer needed during alignment/signing.
+            merged.close()
+            merged = null
+            bundle.close()
+
             progress("Alineando…")
             val aligned = File(workDir, "aligned.apk")
             ZipAligner().align(unsigned, aligned)

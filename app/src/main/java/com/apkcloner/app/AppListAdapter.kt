@@ -1,5 +1,6 @@
 package com.apkcloner.app
 
+import kotlinx.coroutines.*
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -9,6 +10,13 @@ import com.apkcloner.app.databinding.ItemAppBinding
 class AppListAdapter(
     private val onClick: (AppEntry) -> Unit
 ) : RecyclerView.Adapter<AppListAdapter.Holder>() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        scope.coroutineContext.cancelChildren()
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+    override fun onViewRecycled(holder: Holder) { holder.iconJob?.cancel(); super.onViewRecycled(holder) }
 
     private val items = mutableListOf<AppEntry>()
 
@@ -43,8 +51,13 @@ class AppListAdapter(
     inner class Holder(private val binding: ItemAppBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        var iconJob: Job? = null
         fun bind(entry: AppEntry) = with(binding) {
-            icon.setImageDrawable(entry.icon)
+            iconJob?.cancel()
+            icon.setImageResource(R.drawable.ic_apps)
+            iconJob = scope.launch {
+                AppIcons.load(root.context, entry.packageName)?.let { icon.setImageDrawable(it) }
+            }
             appName.text = entry.appName
             packageInfo.text = if (entry.isUserApp) {
                 "${entry.packageName} · v${entry.versionName}"

@@ -15,6 +15,7 @@ val appVersionCode = parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
 android {
     namespace = "com.apkcloner.app"
     compileSdk = 34
+    testBuildType = if (providers.gradleProperty("testRelease").isPresent) "release" else "debug"
 
     defaultConfig {
         applicationId = "com.apkcloner.app"

@@ -77,7 +77,18 @@ class LibraryDeviceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
             activity.recreate()
             assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
-            assertTrue(device.wait(Until.hasObject(By.text("Reinstalar")), 10000))
+            // The card may extend below the viewport on small screens; verify scrolling reaches its action.
+            var reinstallVisible = device.wait(Until.hasObject(By.text("Reinstalar")), 1500)
+            repeat(12) {
+                if (!reinstallVisible) {
+                    activity.onActivity { screen ->
+                        screen.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler)
+                            .scrollBy(0, (64 * screen.resources.displayMetrics.density).toInt())
+                    }
+                    reinstallVisible = device.wait(Until.hasObject(By.text("Reinstalar")), 500)
+                }
+            }
+            assertTrue("Reinstall action must be reachable by scrolling", reinstallVisible)
             device.waitForIdle()
             device.takeScreenshot(File(screenshots, "02-library.png"))
             try {
@@ -110,6 +121,35 @@ class LibraryDeviceTest {
                 device.takeScreenshot(File(screenshots, "05-library-dark.png"))
             } finally { device.executeShellCommand("cmd uimode night no") }
         }
+    }
+
+    @Test fun foregroundCloneSurvivesHomeAndOffersInstallation() {
+        CloneService.acknowledge()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val source = context.applicationInfo
+        val entry = AppEntry("APK Cloner", context.packageName, "", true, null, source.sourceDir, source.splitSourceDirs)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { CloneService.start(it, entry, ".serviceclone", "Clon en segundo plano") }
+            assertTrue(device.wait(Until.hasObject(By.text("Clonando app")), 10000))
+            device.pressHome()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 60000
+            while ((CloneService.state.value.busy || CloneLibrary(context).list().none { it.packageName.endsWith(".serviceclone") }) &&
+                android.os.SystemClock.elapsedRealtime() < deadline && CloneService.state.value.error == null) {
+                android.os.SystemClock.sleep(200)
+            }
+            val operation = CloneService.state.value
+            assertNull(operation.error)
+            assertFalse(operation.busy)
+            val item = operation.completed ?: CloneLibrary(context).list().firstOrNull { it.packageName.endsWith(".serviceclone") }
+            assertNotNull("Clone must be committed to Mis APK before offering installation", item)
+            created.add(item!!)
+            val saved = CloneLibrary(context).list().first { it.id == item.id }
+            if (saved.exportUri.startsWith("content:")) exportUri = Uri.parse(saved.exportUri)
+            assertNotNull(context.packageManager.getPackageArchiveInfo(CloneLibrary(context).file(item).path, 0))
+            device.executeShellCommand("am start -W -n ${context.packageName}/com.apkcloner.app.MainActivity")
+            assertTrue(device.wait(Until.hasObject(By.text("Instalar ahora")), 10000))
+        }
+        CloneService.acknowledge()
     }
 
     @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() {

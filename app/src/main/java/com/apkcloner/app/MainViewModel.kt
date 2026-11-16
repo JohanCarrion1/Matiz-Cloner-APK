@@ -28,10 +28,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var pendingInstallId: String? = null
     var pendingExportId: String? = null
 
-    init { refresh() }
-
-    fun refresh() {
+    init {
+        refresh()
         viewModelScope.launch {
+            CloneService.state.collect { operation ->
+                if (operation.stage.isNotEmpty()) {
+                    val items = withContext(Dispatchers.IO) { runCatching { library.list() }.getOrDefault(state.value.apks) }
+                    mutable.update { it.copy(busy = operation.busy, cloning = operation.busy,
+                        cloneLabel = operation.label, apks = items, status = operation.stage,
+                        completed = operation.completed, error = operation.error) }
+                }
+            }
+        }
+    }
+
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    fun refresh() {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
             try {
                 val items = withContext(Dispatchers.IO) { library.list() }
                 mutable.update { it.copy(apks = items) }
@@ -43,7 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         AppEntry(pm.getApplicationLabel(info).toString(), pi.packageName,
                             pi.versionName ?: "", (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
                                 pm.getLaunchIntentForPackage(pi.packageName) != null,
-                            runCatching { pm.getApplicationIcon(info) }.getOrNull(), info.sourceDir, info.splitSourceDirs)
+                            null, info.sourceDir, info.splitSourceDirs)
                     }.sortedBy { it.appName.lowercase() }
                 }
                 mutable.update { it.copy(apps = apps, loading = false) }
@@ -59,21 +73,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun packageTaken(name: String) = CloneManager.isInstalled(context, name) || state.value.apks.any { it.packageName == name }
 
-    fun clone(entry: AppEntry, suffix: String, label: String) = runTask("Preparando ${entry.appName}…") {
-        check(!packageTaken(entry.packageName + suffix)) { "Este identificador ya existe. Elige otro sufijo." }
-        val result = CloneManager.runClone(context, entry, suffix, label) { step -> status(step) }
-        val item = try { library.add(result.apkFile, result.label, result.packageName) }
-            finally { result.apkFile.parentFile?.deleteRecursively() }
-        var message = "Clon listo en Mis APK"
-        if (canExport()) {
-            try {
-                exportFile(item)
-                message = "Clon listo · Copia guardada en Descargas/APKCloner"
-            } catch (e: Exception) {
-                message = "Clon guardado en Mis APK. No se pudo copiar a Descargas; puedes reintentarlo."
-            }
+    fun clone(entry: AppEntry, suffix: String, label: String) {
+        if (state.value.busy) return
+        if (packageTaken(entry.packageName + suffix)) {
+            mutable.update { it.copy(error = "Este identificador ya existe. Elige otro sufijo.") }
+            return
         }
-        mutable.update { it.copy(apks = library.list(), completed = item, status = message) }
+        mutable.update { it.copy(busy = true, cloning = true, cloneLabel = label, status = "Preparando clonación…") }
+        try { CloneService.start(context, entry, suffix, label) }
+        catch (e: Exception) { mutable.update { it.copy(busy = false, cloning = false,
+            error = "No se pudo iniciar la clonación: ${e.message}") } }
     }
 
     fun importApk(uri: Uri) = runTask("Importando APK…") {
@@ -117,8 +126,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     fun status(message: String) { mutable.update { it.copy(status = message) } }
-    fun clearError() { mutable.update { it.copy(error = null) } }
-    fun clearCompleted() { mutable.update { it.copy(completed = null) } }
+    fun clearError() { CloneService.acknowledge(); mutable.update { it.copy(error = null) } }
+    fun clearCompleted() { CloneService.acknowledge(); mutable.update { it.copy(completed = null) } }
 
     private fun runTask(message: String, block: suspend () -> Unit) {
         if (state.value.busy) return
@@ -134,5 +143,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 data class ScreenState(val apps: List<AppEntry> = emptyList(), val apks: List<SavedApk> = emptyList(),
                        val loading: Boolean = true, val busy: Boolean = false,
+                       val cloning: Boolean = false, val cloneLabel: String = "",
                        val status: String = "Elige una app para crear tu clon", val error: String? = null,
                        val completed: SavedApk? = null)

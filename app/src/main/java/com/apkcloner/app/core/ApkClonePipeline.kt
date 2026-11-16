@@ -20,6 +20,7 @@ class ClonePipeline(
         originalPackage: String,
         suffix: String,
         originalLabel: String,
+        cloneLabel: String = originalLabel + ManifestPatcher.LABEL_SUFFIX,
         progress: (String) -> Unit
     ): Result {
         require(sourceApks.isNotEmpty()) { "No hay APKs de origen" }
@@ -27,12 +28,13 @@ class ClonePipeline(
             "Sufijo inválido: debe empezar con '.' y usar solo letras, dígitos o '_'"
         }
         val newPackage = originalPackage + suffix
-        val newLabel = originalLabel + ManifestPatcher.LABEL_SUFFIX
+        val newLabel = cloneLabel.trim()
+        require(newLabel.isNotEmpty() && newLabel.length <= 60) { "El nombre debe tener entre 1 y 60 caracteres" }
 
         val inputDir = File(workDir, "input")
         if (inputDir.exists()) inputDir.deleteRecursively()
         inputDir.mkdirs()
-        val staged = sourceApks.map { src ->
+        sourceApks.forEach { src ->
             src.copyTo(File(inputDir, src.name), overwrite = true)
         }
 
@@ -55,9 +57,9 @@ class ClonePipeline(
                 ?: throw CloneException("El APK no contiene AndroidManifest.xml")
             val actualOldPackage = manifest.packageName
                 ?: throw CloneException("No se pudo leer el paquete original")
+            require(actualOldPackage == originalPackage) { "El APK no corresponde a la aplicación seleccionada" }
             ManifestPatcher.patch(
                 manifest,
-                if (merged.hasTableBlock()) merged.tableBlock else null,
                 actualOldPackage,
                 newPackage,
                 newLabel

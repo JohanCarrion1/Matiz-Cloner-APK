@@ -14,7 +14,7 @@ import java.io.File
 
 class ClonePipelineTest {
 
-    private val fixtures = File("src/test/resources/fixtures")
+    private val fixtures = File("build/generated/fixtures")
 
     private fun signer() = CloneSigner(
         File("src/main/assets/cloner.keystore").readBytes(),
@@ -103,7 +103,7 @@ class ClonePipelineTest {
             assertEquals("com.example.original.clone.PERMISSION_A", permissionName)
             assertEquals("com.example.original.clone.PERMISSION_A", usesPermissionName)
             assertEquals("com.example.original.clone", queriesPackage)
-            assertEquals(".MainActivity", activityName)
+            assertEquals("com.example.original.MainActivity", activityName)
             assertEquals("com.example.original.clone.PERMISSION_A", activityPermission)
             assertTrue("meta-data de Play debe eliminarse", !sawMetaData)
 
@@ -181,6 +181,40 @@ class ClonePipelineTest {
         val verify = ApkVerifier.Builder(result.apkFile).build().verify()
         assertTrue("APK real debe verificar: ${verify.errors}", verify.isVerified)
         assertTrue(verify.isVerifiedUsingV2Scheme)
+    }
+
+
+    @Test
+    fun customNameReachesApplicationActivitiesAndAliases() {
+        val result = ClonePipeline(workDir("custom"), signer()).clone(
+            listOf(File(fixtures, "base.apk")), "com.example.original", ".work",
+            "Fixture App", "WhatsApp Trabajo") { }
+        assertEquals("WhatsApp Trabajo", result.label)
+        val module = ApkModule.loadApkFile(result.apkFile)
+        try {
+            val manifest = module.androidManifest
+            assertEquals("com.example.original.work", manifest.packageName)
+            assertEquals("com.example.original.FixtureApp",
+                manifest.applicationElement.searchAttributeByName("name").valueAsString)
+            val elements = manifest.recursiveElements()
+            while (elements.hasNext()) {
+                val element = elements.next()
+                if (element.name in listOf("application", "activity", "activity-alias")) {
+                    assertEquals("WhatsApp Trabajo", element.searchAttributeByName("label").valueAsString)
+                }
+                if (element.name == "activity-alias") {
+                    assertEquals("com.example.original.MainActivity", element.searchAttributeByName("targetActivity").valueAsString)
+                }
+            }
+            assertNull(manifest.applicationElement.searchAttributeByName("isSplitRequired"))
+        } finally { module.close() }
+        assertTrue(ApkVerifier.Builder(result.apkFile).build().verify().isVerified)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsBlankCustomName() {
+        ClonePipeline(workDir("blank"), signer()).clone(listOf(File(fixtures, "base.apk")),
+            "com.example.original", ".clone", "Fixture App", "   ") { }
     }
 
     private fun hasV1Signature(apk: File): Boolean {

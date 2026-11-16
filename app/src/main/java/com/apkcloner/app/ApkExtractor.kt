@@ -1,6 +1,5 @@
 package com.apkcloner.app
 
-import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -27,7 +26,7 @@ object ApkExtractor {
             val unreadable = files.filterNot { it.exists() && it.canRead() }
             if (unreadable.isNotEmpty()) {
                 return Result(false, "Sin permiso para leer APK: ${unreadable.first().absolutePath}. " +
-                    "En Android 10+, necesitas permisos especiales para leer APKs de otras apps.")
+                    "Actualiza la lista y vuelve a intentarlo.")
             }
             if (Build.VERSION.SDK_INT >= 29) {
                 extractWithMediaStore(context, dirName, files)
@@ -54,13 +53,6 @@ object ApkExtractor {
                 return Result(false, "No se puede leer el archivo: ${src.absolutePath}")
             }
 
-            resolver.delete(
-                downloads,
-                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-                    "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-                arrayOf(src.name, "$relPath%")
-            )
-
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, src.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
@@ -77,7 +69,7 @@ object ApkExtractor {
                         input.copyTo(out)
                         out.flush()
                     }
-                } ?: return Result(false, "No se pudo abrir el flujo de escritura para ${src.name}")
+                } ?: throw java.io.IOException("No se pudo escribir ${src.name}")
 
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)

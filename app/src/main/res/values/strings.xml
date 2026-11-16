@@ -1,10 +1,33 @@
 <resources>
     <string name="app_name">APK Cloner</string>
-    <string name="search_hint">Buscar aplicación…</string>
+    <string name="search_hint">Buscar una aplicación</string>
     <string name="extract_all">Extraer todas</string>
     <string name="cancel">Cancelar</string>
     <string name="empty_text">No se encontraron aplicaciones</string>
-    <string name="status_idle">Toca una app para clonarla</string>
+    <string name="status_idle">Elige una app para crear tu clon</string>
     <string name="install">Instalar</string>
     <string name="close">Cerrar</string>
+    <string name="apps_tab">Aplicaciones</string>
+    <string name="library_tab">Mis APK</string>
+    <string name="personal">ESPACIO PERSONAL</string>
+    <string name="hero_title">Una app. Más posibilidades.</string>
+    <string name="hero_subtitle">Tus clones, con nombre propio.</string>
+    <string name="app_count_label">aplicaciones</string>
+    <string name="clone_count_label">APK guardados</string>
+    <string name="show_system">Mostrar apps del sistema</string>
+    <string name="import_apk">Importar APK</string>
+    <string name="install_access">Instala sin salir de aquí</string>
+    <string name="install_access_detail">Autoriza a APK Cloner una vez.</string>
+    <string name="allow">Permitir</string>
+    <string name="clone_name">Nombre de tu clon</string>
+    <string name="name_help">Así aparecerá en tu teléfono.</string>
+    <string name="suffix">Identificador del clon</string>
+    <string name="suffix_help">Usa .clone, .personal o .trabajo.</string>
+    <string name="clone_info">Se instalará junto a la original. Empezará sin sus datos ni sesiones. La compatibilidad depende de cada app.</string>
+    <string name="clone_action">Clonar</string>
+    <string name="more_options">Más opciones</string>
+    <string name="refresh">Actualizar lista</string>
+    <string name="about">Acerca de APK Cloner</string>
+    <string name="empty_title">Tu primer clon empieza aquí</string>
+    <string name="empty_description">Crea un clon desde Aplicaciones o importa un APK.</string>
 </resources>

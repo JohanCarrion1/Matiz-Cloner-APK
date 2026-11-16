@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.ApkCloner" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.ApkCloner" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorOnPrimary">@color/on_primary</item>
         <item name="colorSurface">@color/surface</item>
@@ -8,12 +8,12 @@
         <item name="colorOutline">@color/outline</item>
         <item name="android:colorBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>
-        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:navigationBarColor">@color/hero</item>
         <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
-        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
         <item name="android:fontFamily">sans</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.ApkCloner.Dialog</item>
     </style>
+    <style name="Theme.ApkCloner" parent="Base.Theme.ApkCloner" />
     <style name="ThemeOverlay.ApkCloner.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurface">@color/surface</item>
     </style>

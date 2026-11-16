@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val importApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { model.librarySelected = true; selectSection(); model.importApk(it) }
+        uri?.let { model.query = ""; binding.search.setText(""); model.librarySelected = true; selectSection(); model.importApk(it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,6 +103,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     state.completed?.let { item ->
                         model.clearCompleted()
+                        model.query = ""
+                        binding.search.setText("")
                         model.librarySelected = true
                         binding.navigation.selectedItemId = R.id.nav_library
                         MaterialAlertDialogBuilder(this@MainActivity).setTitle("${item.label} está listo")

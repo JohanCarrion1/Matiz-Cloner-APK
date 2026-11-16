@@ -1,5 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#00695C</color>
-    <color name="ic_launcher_bg">#00695C</color>
+    <color name="primary">#126B59</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="background">#F6F7F2</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#172D29</color>
+    <color name="muted">#586B65</color>
+    <color name="outline">#D8E3DC</color>
+    <color name="soft">#E8F2EB</color>
+    <color name="hero">#143D34</color>
+    <color name="hero_text">#F3F8ED</color>
+    <color name="accent">#C8E99A</color>
+    <color name="ic_launcher_bg">#103D33</color>
 </resources>

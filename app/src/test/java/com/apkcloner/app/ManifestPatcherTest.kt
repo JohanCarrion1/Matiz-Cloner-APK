@@ -75,4 +75,17 @@ class ManifestPatcherTest {
         assertFalse(regex.matches(".2clone"))
         assertFalse(regex.matches("...clone"))
     }
+
+    @Test
+    fun resolvesComponentClassesUsingOriginalPackage() {
+        assertEquals("$oldPkg.MainActivity", ManifestPatcher.resolveClassName(".MainActivity", oldPkg))
+        assertEquals("$oldPkg.App", ManifestPatcher.resolveClassName("App", oldPkg))
+        assertEquals("android.app.Application", ManifestPatcher.resolveClassName("android.app.Application", oldPkg))
+    }
+
+    @Test
+    fun rewritesEveryAuthorityInSemicolonList() {
+        assertEquals("$newPkg.a;$newPkg.b;other.provider",
+            ManifestPatcher.replacePackageToken("$oldPkg.a;$oldPkg.b;other.provider", oldPkg, newPkg))
+    }
 }

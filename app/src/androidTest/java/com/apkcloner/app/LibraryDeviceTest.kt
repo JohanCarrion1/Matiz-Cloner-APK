@@ -1,0 +1,160 @@
+package com.apkcloner.app
+
+import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class LibraryDeviceTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val created = mutableListOf<SavedApk>()
+    private var exportUri: Uri? = null
+
+    @After fun cleanup() {
+        // UTP uninstalls the test app after the suite; keep diagnostics in shell-owned shared storage.
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("sh -c 'mkdir -p /sdcard/Download/apk-cloner-test; cp -R /sdcard/Android/data/${context.packageName}/files/screenshots/. /sdcard/Download/apk-cloner-test/'")
+        created.forEach { CloneLibrary(context).remove(it) }
+        exportUri?.let { context.contentResolver.delete(it, null, null) }
+    }
+
+    @Test fun importedApkSurvivesCacheCleanupAndRepositoryRecreation() {
+        val item = CloneLibrary(context).import(Uri.fromFile(File(context.applicationInfo.sourceDir)))
+        created.add(item)
+        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        val reopened = CloneLibrary(context)
+        assertTrue(reopened.list().any { it.id == item.id && it.packageName == context.packageName })
+        assertTrue(reopened.file(item).length() > 0)
+        assertNotNull(context.packageManager.getPackageArchiveInfo(reopened.file(item).path, 0))
+    }
+
+    @Test fun exportIsIndependentOfPrivateLibraryAndNeedsNoStoragePermission() {
+        val repository = CloneLibrary(context)
+        val item = repository.import(Uri.fromFile(File(context.applicationInfo.sourceDir)))
+        created.add(item)
+        val uri = Uri.parse(CloneManager.saveToDownloads(context,
+            CloneManager.cloneFileName("Mi clon", item.id), repository.file(item)))
+        exportUri = uri
+        repository.exported(item, uri.toString())
+        assertEquals(uri.toString(), CloneLibrary(context).list().first { it.id == item.id }.exportUri)
+        repository.remove(item)
+        assertFalse(repository.file(item).exists())
+        context.contentResolver.openInputStream(uri).use { assertTrue(it!!.read() >= 0) }
+    }
+
+    @Test fun failedCopyDoesNotAddBrokenLibraryEntry() {
+        val repository = CloneLibrary(context)
+        val before = repository.list()
+        try {
+            repository.add(File(context.cacheDir, "does-not-exist.apk"), "Missing", "test.missing")
+            fail("Copy should fail")
+        } catch (_: kotlin.io.NoSuchFileException) { }
+        assertEquals(before, repository.list())
+    }
+
+    @Test fun libraryScreenAndSelectionSurviveActivityRecreation() {
+        val item = CloneLibrary(context).import(Uri.fromFile(File(context.applicationInfo.sourceDir)))
+        created.add(item)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
+            val screenshots = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+            device.waitForIdle()
+            device.takeScreenshot(File(screenshots, "01-applications.png"))
+            device.findObject(By.text("Mis APK")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+            activity.recreate()
+            assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+            assertTrue(device.wait(Until.hasObject(By.text("Reinstalar")), 10000))
+            device.waitForIdle()
+            device.takeScreenshot(File(screenshots, "02-library.png"))
+            try {
+                device.setOrientationLeft()
+                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+                device.waitForIdle()
+                val deadline = android.os.SystemClock.elapsedRealtime() + 10000
+                var landscape = false
+                while (!landscape && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    activity.onActivity { landscape = it.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+                    if (!landscape) android.os.SystemClock.sleep(100)
+                }
+                assertTrue("Activity must complete the rotation", landscape)
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                device.takeScreenshot(File(screenshots, "04-library-landscape.png"))
+                var usable = false
+                val layoutDeadline = android.os.SystemClock.elapsedRealtime() + 10000
+                while (!usable && android.os.SystemClock.elapsedRealtime() < layoutDeadline) {
+                    activity.onActivity {
+                        usable = it.findViewById<android.view.View>(R.id.recycler).height >= 48 * it.resources.displayMetrics.density
+                    }
+                    if (!usable) android.os.SystemClock.sleep(100)
+                }
+                assertTrue("Library must remain usable in landscape", usable)
+            } finally { device.setOrientationNatural() }
+            device.executeShellCommand("cmd uimode night yes")
+            try {
+                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+                device.waitForIdle()
+                device.takeScreenshot(File(screenshots, "05-library-dark.png"))
+            } finally { device.executeShellCommand("cmd uimode night no") }
+        }
+    }
+
+    @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val clonePackage = "${context.packageName}.validationclone"
+        fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand(command).use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+            }
+        shell("pm uninstall $clonePackage")
+        shell("appops set ${context.packageName} REQUEST_INSTALL_PACKAGES allow")
+        val source = context.applicationInfo
+        val entry = AppEntry("APK Cloner", context.packageName, "1.1.1", true, null,
+            source.sourceDir, source.splitSourceDirs)
+        val result = CloneManager.runClone(context, entry, ".validationclone", "Mi clon personal") { }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
+                InstallManager(context).install(result.apkFile, result.packageName)
+                val install = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)install"))), 30000)
+                val diagnostics = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+                device.takeScreenshot(File(diagnostics, "03-install-confirmation.png"))
+                device.dumpWindowHierarchy(File(diagnostics, "install-window.xml"))
+                val message = context.getSharedPreferences("install", Context.MODE_PRIVATE).getString("message", "no callback")
+                assertNotNull("Android confirmation missing; foreground=${device.currentPackageName}; result=$message", install)
+                install.click()
+                val deadline = android.os.SystemClock.elapsedRealtime() + 30000
+                while (!CloneManager.isInstalled(context, clonePackage) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    android.os.SystemClock.sleep(250)
+                }
+                assertTrue("The clone must install alongside the original", CloneManager.isInstalled(context, clonePackage))
+                val info = context.packageManager.getApplicationInfo(clonePackage, 0)
+                assertEquals("Mi clon personal", context.packageManager.getApplicationLabel(info).toString())
+                val launch = context.packageManager.getLaunchIntentForPackage(clonePackage)
+                assertNotNull(launch)
+                // Package visibility can precede the final PackageInstaller callback. Let it return focus first.
+                device.waitForIdle()
+                android.os.SystemClock.sleep(1500)
+                context.startActivity(launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                assertTrue("The renamed app must launch", device.wait(Until.hasObject(By.pkg(clonePackage)), 15000))
+            }
+        } finally {
+            result.apkFile.parentFile?.deleteRecursively()
+            shell("pm uninstall $clonePackage")
+        }
+    }
+
+}

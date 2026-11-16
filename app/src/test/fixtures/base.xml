@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.original" android:versionCode="1" android:versionName="1.0" android:sharedUserId="com.example.shared">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <permission android:name="com.example.original.PERMISSION_A" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.example.original.PERMISSION_A"/>
+    <queries><package android:name="com.example.original"/></queries>
+    <application android:label="Fixture App" android:name=".FixtureApp" android:testOnly="true" android:isSplitRequired="true">
+        <activity android:name=".MainActivity" android:label="Original launcher" android:exported="true" android:permission="com.example.original.PERMISSION_A">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity-alias android:name=".Shortcut" android:targetActivity=".MainActivity" android:label="Original shortcut" android:exported="true"/>
+        <provider android:name=".Provider" android:authorities="com.example.original.provider" android:exported="false"/>
+        <meta-data android:name="com.android.vending.splits.required" android:value="true"/>
+    </application>
+</manifest>

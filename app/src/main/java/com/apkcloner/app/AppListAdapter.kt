@@ -18,7 +18,11 @@ class AppListAdapter(
             override fun getNewListSize() = newList.size
             override fun areItemsTheSame(a: Int, b: Int) =
                 items[a].packageName == newList[b].packageName
-            override fun areContentsTheSame(a: Int, b: Int) = items[a] == newList[b]
+            override fun areContentsTheSame(a: Int, b: Int) =
+                items[a].appName == newList[b].appName &&
+                items[a].versionName == newList[b].versionName &&
+                items[a].sourceDir == newList[b].sourceDir &&
+                items[a].isUserApp == newList[b].isUserApp
         })
         items.clear()
         items.addAll(newList)

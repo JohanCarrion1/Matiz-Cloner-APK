@@ -1,121 +1,67 @@
-# APK Cloner
+# APK Cloner · Personal
 
-Aplicación Android (Kotlin + Material 3, sin root) que clona apps instaladas:
-cambia el `applicationId` (p. ej. `.clone`), renombra la app a **"… (Clon)"**,
-combina los APK divididos (splits) en un solo APK, lo re-firma con un keystore
-propio y permite instalarlo **junto a la original**. También puede extraer los
-APK originales como copia de seguridad.
+Aplicación Android en Kotlin y Material 3 para crear clones con nombre propio y administrarlos desde **Mis APK**. Android 8.0 o superior; no requiere root. Proyecto de uso personal.
 
-## Entregables
+## Uso
 
-| Archivo | Descripción |
-|---|---|
-| `app-debug.apk` | APK debug firmado (Android Debug) — para probar |
-| `app-release.apk` | APK release **firmado** con `app-release-keystore.jks` |
-| `app/` | Proyecto fuente completo (Android Studio / Gradle) |
-| `README.md` | Este archivo (instrucciones de instalación) |
+1. En **Aplicaciones**, busca una app, por ejemplo WhatsApp.
+2. Elige el nombre del clon: `WhatsApp (Clon)`, `WhatsApp Trabajo`, etc.
+3. Mantén el identificador sugerido (`.clone`, `.clone2`…) o escribe uno nuevo. La app evita reutilizar el paquete de un clon ya instalado o guardado.
+4. Pulsa **Crear clon**. El APK queda en la biblioteca privada persistente. En Android 10+ también se copia automáticamente a `Download/APKCloner/`.
+5. Desde **Mis APK**, pulsa **Instalar**. Si hace falta, activa «Permitir desde esta fuente» y vuelve. Android solicita la confirmación final.
+6. El menú de cada APK permite abrir la app instalada, exportar otra copia o quitar el archivo de la biblioteca. Quitar un APK no desinstala la app ni elimina las copias en Descargas.
 
-## Cómo clonar una app
+**Importar APK** recupera archivos de versiones anteriores o APK completos seleccionados con el explorador de Android. No admite archivos XAPK/APKS ni instala splits sueltos. El menú superior conserva **Extraer todas**, que guarda los APK originales y sus splits por separado.
 
-1. Instala y abre **APK Cloner**.
-2. Concede los permisos que pida (almacenamiento en Android ≤ 9,
-   "instalar apps desconocidas" al instalar el clon).
-3. Toca la app que quieras clonar.
-4. Revisa/ajusta el **sufijo del paquete** (por defecto `.clone`; se incrementa
-   automáticamente a `.clone2`, `.clone3`… si ya existe). Verás el paquete
-   previsto en pantalla.
-5. Pulsa **Clonar**. Verás el progreso: fusión de APKs → manifiesto → firma.
-6. El resultado se guarda en **`Download/APKCloner/<nombre>_clon.apk`** y se
-   muestra un diálogo con **Instalar**.
-7. Pulsa **Instalar** → confirma el diálogo del sistema. El clon convive con la
-   original (mismo icono base, nombre "… (Clon)", paquete distinto).
+En Android 8–9, la biblioteca y la instalación no requieren almacenamiento compartido; al exportar a Descargas se pide permiso de escritura. Si no se concedió, usa «Guardar copia en Descargas» para exportar un clon después de crearlo. No se pide acceso general a todos los archivos.
 
-**"Extraer todas"** hace una copia de seguridad de los APK originales en
-`Download/<paquete>/` (no clona).
+La biblioteca y las tareas sobreviven a los giros de pantalla. Cierra la clonación antes de forzar la detención de la app; si Android mata el proceso habrá que repetir la operación. Desinstalar APK Cloner elimina su biblioteca privada: conserva las copias de Descargas.
 
-## Compilar desde el código
+## Actualizaciones y GitHub
 
-Requisitos: JDK 17, Android SDK (plataforma 34 + build-tools), Gradle 8.7
-(incluido el wrapper).
+- Versión inicial de esta renovación: **1.1.1**.
+- `version.properties` define la versión por defecto.
+- `-PappVersion=1.1.2` permite generar la siguiente versión.
+- `versionCode = major × 1 000 000 + minor × 1 000 + patch` mantiene el orden de actualización.
+- **Actions → Build APK → Run workflow**: indica, por ejemplo, `1.1.2`. Activa **publish** para crear una release descargable dentro de este repositorio privado.
+- También se compila/publica al subir una etiqueta como `v1.1.2`. Las compilaciones normales adjuntan APK y reportes como artefactos.
+- La publicación rechaza versiones iguales o inferiores a las releases existentes. No cambia la visibilidad del repositorio.
+- Instala siempre el APK release encima del release anterior. Debug y release no son intercambiables.
 
-```bash
-./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk (firmado)
-./gradlew testDebugUnitTest  # tests JVM (pipeline, parcheo de manifiesto, alineado)
+La firma release usa el certificado personal fijo de `app/src/main/assets/cloner.keystore` (PKCS12, alias `cloner`, contraseña `cloner123`), que ya estaba incluido para firmar los clones. No se generan claves nuevas en CI. Este certificado distribuido dentro de la app es exclusivamente para este proyecto personal; no es una credencial de producción.
+
+**Importante para migrar desde 1.0:** las últimas compilaciones anteriores generaron un keystore efímero y no lo conservaron en sus artefactos. Android no permite actualizar esas instalaciones con otra firma. Guarda tus APK en Descargas, reinstala APK Cloner una vez e impórtalos; los clones ya instalados no se desinstalan. A partir de 1.1.1, mantén este certificado para poder actualizar sin borrar los datos de APK Cloner.
+
+## Compilar y verificar
+
+JDK 17, Android SDK 34, build-tools 34.0.0 y Python 3. Configura `ANDROID_HOME` o un `local.properties` local (no se versiona).
+
+```sh
+./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
+./gradlew -PappVersion=1.1.2 assembleRelease
 ```
 
-> Nota para la entrega: este entorno era ARM64; para ejecutar `aapt2` (x86-64)
-> se usó emulación qemu-user y `android.aapt2FromMavenOverride` en
-> `gradle.properties`. En un equipo normal esto no hace falta (se puede quitar
-> esa línea).
+GitHub ejecuta compilación, pruebas, lint, verificación criptográfica con `apksigner` y comprobación de alineado ZIP. Los APK de pruebas se generan con `aapt2` a partir de los manifiestos de `app/src/test/fixtures`; no dependen de archivos binarios ausentes.
 
-## Instalación en el móvil (sideload)
+Las pruebas verifican cambio de paquete, nombres personalizados en application/activities/aliases, preservación de nombres de clases, fusión de splits, eliminación de flags que impiden instalar, firmas v1/v2 y alineado de librerías. Incluyen el clonado de la propia app cuando se compila antes de ejecutar los tests.
 
-1. Copia `app-release.apk` (o `app-debug.apk`) al teléfono.
-2. En *Ajustes → Seguridad* (o al abrirlo) permite **"Instalar apps de orígenes
-   desconocidos"** / **"Instalar apps desconocidas"** para el gestor de
-   archivos o el navegador.
-3. Abre el APK y pulsa **Instalar**.
-4. Requiere Android 8.0 (API 26) o superior.
+## Arquitectura y permisos
 
-## Qué hace técnicamente (pipeline)
+- `MainViewModel`: estado y operaciones fuera del hilo de interfaz; conserva el trabajo durante cambios de configuración.
+- `CloneLibrary`: APK privados duraderos y metadatos con escritura atómica; independientes de la caché y de la copia exportada.
+- `CloneManager` / `ClonePipeline`: lectura de todos los APK de la app, fusión, parcheo, alineado y firma.
+- `InstallManager` / `InstallResultActivity`: sesiones de `PackageInstaller`, consentimiento del usuario y resultados específicos; limpieza de sesiones fallidas.
+- `QUERY_ALL_PACKAGES`: lista de aplicaciones y detección de paquetes ya instalados.
+- `REQUEST_INSTALL_PACKAGES`: instalación iniciada por el usuario.
+- `WRITE_EXTERNAL_STORAGE` hasta API 28: exportaciones a Descargas. Android 10+ usa MediaStore y la importación usa el selector del sistema.
+- Sin permiso de Internet; sin cuentas, anuncios o analítica. Copias de seguridad automáticas deshabilitadas para no restaurar índices sin sus APK.
 
-1. **Fusión de splits**: `ApkBundle.loadApkDirectory` + `mergeModules` de
-   ARSCLib combina base + config/feature splits en un único APK.
-2. **Parcheo del manifiesto binario** (ARSC/AXML):
-   - `package` → paquete original + sufijo.
-   - `android:label` de `<application>` → etiqueta + `" (Clon)"` (incluye
-     etiquetas por recurso `@string/...`).
-   - Se elimina `sharedUserId`, `testOnly`, `split`, `isSplitRequired`,
-     `requiredSplitTypes`, `splitTypes`.
-   - Se reescriben `authorities` de `<provider>`, permisos propios
-     (`<permission>`, `uses-permission`, `permission` de componentes) y
-     `<queries><package>` cuando empiezan por el paquete original
-     (sustitución por límites de segmento: nunca toca nombres de clases
-     como `.MainActivity`).
-   - Se eliminan `meta-data` de Play (`com.android.vending.*`,
-     `com.android.stamp.*`).
-3. **Re-firma**: v1+v2+v3 con el keystore incluido en `app/src/main/assets/`.
-4. **Alineado ZIP** propio: `.so` sin comprimir y alineados a 16 KiB
-   (páginas de 16 KB de Android 15+); resto a 4 bytes. `apksig` conserva la
-   alineación (`setAlignmentPreserved`).
-5. **Guardado** en `Download/APKCloner/` vía MediaStore (sin permisos en
-   Android 10+) e **instalación** con `PackageInstaller`.
+## Compatibilidad
 
-## Limitaciones conocidas
+Los clones empiezan sin los datos privados ni sesiones del original. No se garantiza que WhatsApp u otras apps acepten un cambio de paquete o certificado; las referencias codificadas en DEX, Play Integrity o verificaciones del servidor pueden impedir su funcionamiento. La app no intenta eludir esas verificaciones.
 
-- Algunas apps construyen autoridades/permisos **con cadenas hardcodeadas** en
-  su código (no en el manifiesto); esas referencias no se pueden detectar y el
-  clon puede fallar al ejecutar ese módulo (inherente a este método).
-- La fusión ocurre en memoria: en apps muy grandes (varios GB de APKs) puede
-  fallar por `OutOfMemoryError`; en ese caso, usar la extracción individual.
-- Ciertas validaciones de firma/Play Integrity de apps muy protegidas pueden
-  detectar el clon (esperado).
+Las apps grandes necesitan espacio para el proceso, la biblioteca y la copia en Descargas. ARSCLib fusiona recursos en memoria, por lo que las apps de gran tamaño pueden superar la memoria disponible. No se omiten splits ilegibles: se informa del error.
 
-## Keystore
+## Licencias
 
-- **Clonación**: `app/src/main/assets/cloner.keystore`
-  (alias `cloner`, contraseñas `cloner123`) — bundled a propósito para poder
-  re-firmar en el dispositivo. **No usar para apps productivas.**
-- **Release de esta app**: `app-release-keystore.jks`
-  (alias `apkcloner`, contraseñas `apkcloner123`) — solo para firmar este APK;
-  sustituir por un keystore propio para publicar.
-
-## Tests
-
-`app/src/test/` (JUnit, JVM puro):
-
-- `ManifestPatcherTest` — sustitución de paquete por límites de segmento y
-  validación del sufijo.
-- `ZipAlignerTest` — alineado real de cabeceras ZIP locales.
-- `ClonePipelineTest` — fin a fin con APKs sintéticas (aapt2): parcheo completo
-  del manifiesto, fusión de split, firma v1/v2 verificable con `ApkVerifier`,
-  alineado de `.so`, y clonado de la APK real de esta app.
-
-## Licencias y atribución
-
-- **ARSCLib** (`io.github.reandroid:ARSCLib`, Apache-2.0) — lectura/escritura
-  de resources.arsc y manifiesto binario.
-- **apksig** (`com.android.tools.build:apksig`, Apache-2.0) — firma de APKs.
-- El algoritmo de fusión de splits y el manejo del manifiesto siguen el diseño
-  de **APKEditor** (REAndroid, Apache-2.0) — https://github.com/REAndroid/APKEditor
+ARSCLib (REAndroid, Apache-2.0), apksig (Android, Apache-2.0), AndroidX y Material Components. El proceso de fusión sigue el diseño de APKEditor (REAndroid, Apache-2.0).

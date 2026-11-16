@@ -1,7 +1,6 @@
 package com.apkcloner.app.core
 
 import com.reandroid.app.AndroidManifest
-import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlAttribute
 import com.reandroid.arsc.chunk.xml.ResXmlElement
@@ -20,17 +19,34 @@ object ManifestPatcher {
         "permission", "permission-group", "permission-tree",
         "uses-permission", "uses-permission-sdk-23"
     )
-    private val COMPONENT_TAGS = setOf("activity", "service", "receiver", "provider")
+    private val COMPONENT_TAGS = setOf("activity", "activity-alias", "service", "receiver", "provider")
     private val COMPONENT_PERMISSION_ATTRS =
         arrayOf("permission", "readPermission", "writePermission")
 
     fun patch(
         manifest: AndroidManifestBlock,
-        table: TableBlock?,
         oldPackage: String,
         newPackage: String,
         newLabel: String
     ) {
+        // Resolve component class names against the ORIGINAL package before changing it.
+        val components = manifest.recursiveElements()
+        while (components.hasNext()) {
+            val element = components.next()
+            val attributes = when (element.name) {
+                "application" -> listOf("name", "backupAgent", "manageSpaceActivity", "appComponentFactory")
+                "activity" -> listOf("name", "parentActivityName")
+                "activity-alias" -> listOf("name", "targetActivity", "parentActivityName")
+                "service", "receiver", "provider", "instrumentation" -> listOf("name")
+                else -> emptyList()
+            }
+            for (name in attributes) {
+                val attr = element.searchAttributeByName(name) ?: continue
+                if (attr.valueType == ValueType.STRING) {
+                    attr.setValueAsString(resolveClassName(attr.valueAsString ?: continue, oldPackage))
+                }
+            }
+        }
         manifest.setPackageName(newPackage)
 
         val root = manifest.manifestElement ?: manifest.documentElement
@@ -41,7 +57,7 @@ object ManifestPatcher {
         val appElement = manifest.applicationElement
         if (appElement != null) {
             appElement.removeAttributeIf(java.util.function.Predicate { attr ->
-                attr != null && attr.name == "testOnly"
+                attr != null && attr.name in ROOT_REMOVABLE_ATTRS
             })
             setLabel(appElement, newLabel)
         }
@@ -49,7 +65,7 @@ object ManifestPatcher {
         val iterator = manifest.recursiveElements()
         while (iterator.hasNext()) {
             val element = iterator.next()
-            patchElement(element, table, oldPackage, newPackage, newLabel)
+            patchElement(element, oldPackage, newPackage, newLabel)
         }
 
         removePlayMetadata(manifest)
@@ -57,7 +73,6 @@ object ManifestPatcher {
 
     private fun patchElement(
         element: ResXmlElement,
-        table: TableBlock?,
         oldPackage: String,
         newPackage: String,
         newLabel: String
@@ -92,8 +107,8 @@ object ManifestPatcher {
                         replaceIfContains(attr, oldPackage, newPackage)
                     }
                 }
-                if (tag == "activity") {
-                    patchInlineLabel(element, table, newLabel)
+                if (tag == "activity" || tag == "activity-alias") {
+                    setLabel(element, newLabel)
                 }
             }
         }
@@ -101,42 +116,14 @@ object ManifestPatcher {
 
     private fun setLabel(element: ResXmlElement, newLabel: String) {
         val labelAttr = element.searchAttributeByResourceId(AndroidManifest.ID_label)
-            ?: element.searchAttributeByName(AndroidManifest.NAME_label) ?: return
+            ?: element.getOrCreateAndroidAttribute(AndroidManifest.NAME_label, AndroidManifest.ID_label)
         labelAttr.setValueAsString(newLabel)
     }
 
-    private fun patchInlineLabel(
-        element: ResXmlElement,
-        table: TableBlock?,
-        newLabel: String
-    ) {
-        val labelAttr = element.searchAttributeByResourceId(AndroidManifest.ID_label)
-            ?: element.searchAttributeByName(AndroidManifest.NAME_label) ?: return
-        when (labelAttr.valueType) {
-            ValueType.STRING -> {
-                val current = labelAttr.valueAsString ?: return
-                if (!current.endsWith(LABEL_SUFFIX)) {
-                    labelAttr.setValueAsString(current + LABEL_SUFFIX)
-                }
-            }
-            ValueType.REFERENCE -> {
-                val resolved = resolveString(table, labelAttr.data) ?: return
-                val base = resolved.removeSuffix(LABEL_SUFFIX)
-                labelAttr.setValueAsString(base + LABEL_SUFFIX)
-            }
-            else -> Unit
-        }
-    }
-
-    private fun resolveString(table: TableBlock?, resId: Int): String? {
-        if (table == null || resId == 0) return null
-        return try {
-            val resourceEntry = table.getResource(resId) ?: return null
-            val entry = resourceEntry.get() ?: resourceEntry.any() ?: return null
-            entry.valueAsString
-        } catch (e: Exception) {
-            null
-        }
+    fun resolveClassName(value: String, originalPackage: String): String = when {
+        value.startsWith(".") -> originalPackage + value
+        value.isNotEmpty() && !value.contains('.') -> "$originalPackage.$value"
+        else -> value
     }
 
     private fun replaceIfContains(attr: ResXmlAttribute, oldPackage: String, newPackage: String) {
@@ -158,8 +145,8 @@ object ManifestPatcher {
                 break
             }
             val end = found + oldPackage.length
-            val beforeOk = found == 0 || value[found - 1] == '.'
-            val afterOk = end == value.length || value[end] == '.'
+            val beforeOk = found == 0 || value[found - 1] in ".;"
+            val afterOk = end == value.length || value[end] in ".;"
             builder.append(value, index, found)
             if (beforeOk && afterOk) {
                 builder.append(newPackage)

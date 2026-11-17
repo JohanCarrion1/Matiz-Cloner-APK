@@ -7,9 +7,11 @@
             <TextView android:id="@+id/installStage" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Preparando instalación…" android:textColor="@color/ink" android:textSize="18sp" android:layout_marginTop="16dp" />
             <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/installProgress" android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true" android:layout_marginTop="24dp" />
             <TextView android:id="@+id/installDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textColor="@color/muted" android:textSize="14sp" android:layout_marginTop="20dp" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/installOpen" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abrir" android:minHeight="48dp" android:layout_marginTop="28dp" android:visibility="gone" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/installAlternative" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Instalación alternativa" android:visibility="gone" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/installClose" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Cerrar" />
         </LinearLayout>
     </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingBottom="16dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/installOpen" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abrir" android:minHeight="48dp" android:layout_marginTop="8dp" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/installAlternative" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Instalación alternativa" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/installClose" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Cerrar" />
+    </LinearLayout>
 </LinearLayout>

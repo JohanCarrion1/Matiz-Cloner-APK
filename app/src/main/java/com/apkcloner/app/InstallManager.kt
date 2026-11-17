@@ -14,7 +14,7 @@ class InstallManager(private val context: Context) {
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     fun install(apkFile: File, packageName: String, alternative: Boolean = false) {
-        validate(apkFile, packageName)
+        require(apkFile.isFile && apkFile.length() > 0) { "El APK ya no está disponible. Vuelve a importarlo." }
         context.startActivity(Intent(context, InstallerActivity::class.java)
             .putExtra("apkPath", apkFile.absolutePath).putExtra("expectedPackage", packageName)
             .putExtra("alternative", alternative)
@@ -23,10 +23,25 @@ class InstallManager(private val context: Context) {
 
     fun validate(apkFile: File, packageName: String) {
         require(apkFile.isFile && apkFile.length() > 0) { "El APK ya no está disponible. Vuelve a importarlo." }
-        val info = context.packageManager.getPackageArchiveInfo(apkFile.path, 0)
+        val info = context.packageManager.getPackageArchiveInfo(apkFile.path,
+            android.content.pm.PackageManager.GET_PROVIDERS or android.content.pm.PackageManager.GET_PERMISSIONS)
             ?: error("Android no puede leer este APK. Vuelve a crearlo o importarlo.")
         require(info.packageName == packageName) { "El archivo no corresponde a la aplicación seleccionada." }
         check(canInstall()) { "Activa el permiso para instalar aplicaciones" }
+        for (provider in info.providers.orEmpty()) {
+            for (authority in provider.authority.orEmpty().split(';').filter { it.isNotBlank() }) {
+                val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
+                check(owner == null || owner == packageName) {
+                    "Este APK comparte el proveedor $authority con $owner. Vuelve a crear el clon con APK Cloner ${BuildConfig.VERSION_NAME} para asignarle identificadores propios."
+                }
+            }
+        }
+        for (permission in info.permissions.orEmpty()) {
+            val owner = runCatching { context.packageManager.getPermissionInfo(permission.name, 0).packageName }.getOrNull()
+            check(owner == null || owner == packageName) {
+                "Este APK declara el permiso ${permission.name}, que pertenece a $owner. Vuelve a crear el clon con esta versión."
+            }
+        }
     }
 
     @Suppress("DEPRECATION")

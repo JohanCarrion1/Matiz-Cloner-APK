@@ -62,10 +62,19 @@ object ManifestPatcher {
             setLabel(appElement, newLabel)
         }
 
+        val ownPermissions = mutableMapOf<String, String>()
+        val declarations = manifest.recursiveElements()
+        while (declarations.hasNext()) {
+            val element = declarations.next()
+            if (element.name in setOf("permission", "permission-tree", "permission-group")) {
+                val value = element.searchAttributeByName("name")?.valueAsString ?: continue
+                ownPermissions[value] = uniqueIdentifier(value, oldPackage, newPackage)
+            }
+        }
         val iterator = manifest.recursiveElements()
         while (iterator.hasNext()) {
             val element = iterator.next()
-            patchElement(element, oldPackage, newPackage, newLabel)
+            patchElement(element, oldPackage, newPackage, newLabel, ownPermissions)
         }
 
         removePlayMetadata(manifest)
@@ -75,21 +84,31 @@ object ManifestPatcher {
         element: ResXmlElement,
         oldPackage: String,
         newPackage: String,
-        newLabel: String
+        newLabel: String,
+        ownPermissions: Map<String, String>
     ) {
         val tag = element.name ?: return
 
         val authorities = element.searchAttributeByName(AndroidManifest.NAME_authorities)
         if (authorities != null) {
-            replaceIfContains(authorities, oldPackage, newPackage)
+            authorities.valueAsString?.let { value ->
+                authorities.setValueAsString(value.split(';').joinToString(";") {
+                    if (it.isBlank()) it else uniqueIdentifier(it, oldPackage, newPackage)
+                })
+            }
         }
 
         when {
             tag in PERMISSION_TAGS -> {
                 val nameAttr = element.searchAttributeByResourceId(AndroidManifest.ID_name)
                     ?: element.searchAttributeByName(AndroidManifest.NAME_name)
+                element.searchAttributeByName("permissionGroup")?.let { group ->
+                    ownPermissions[group.valueAsString]?.let { group.setValueAsString(it) }
+                }
                 if (nameAttr != null) {
-                    replaceIfContains(nameAttr, oldPackage, newPackage)
+                    val ownName = ownPermissions[nameAttr.valueAsString]
+                    if (ownName != null) nameAttr.setValueAsString(ownName)
+                    else replaceIfContains(nameAttr, oldPackage, newPackage)
                 }
             }
             tag == "package" -> {
@@ -100,11 +119,13 @@ object ManifestPatcher {
                     nameAttr.setValueAsString(newPackage)
                 }
             }
-            tag in COMPONENT_TAGS -> {
+            tag in COMPONENT_TAGS || tag == "application" -> {
                 for (attrName in COMPONENT_PERMISSION_ATTRS) {
                     val attr = element.searchAttributeByName(attrName)
                     if (attr != null) {
-                        replaceIfContains(attr, oldPackage, newPackage)
+                        val ownName = ownPermissions[attr.valueAsString]
+                        if (ownName != null) attr.setValueAsString(ownName)
+                        else replaceIfContains(attr, oldPackage, newPackage)
                     }
                 }
                 if (tag == "activity" || tag == "activity-alias") {
@@ -112,6 +133,12 @@ object ManifestPatcher {
                 }
             }
         }
+    }
+
+    /** Every globally registered identifier must differ from the installed source, including SDK namespaces. */
+    fun uniqueIdentifier(value: String, oldPackage: String, newPackage: String): String {
+        val replaced = replacePackageToken(value, oldPackage, newPackage)
+        return if (replaced != value) replaced else "$value.$newPackage"
     }
 
     private fun setLabel(element: ResXmlElement, newLabel: String) {

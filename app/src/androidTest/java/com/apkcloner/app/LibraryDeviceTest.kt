@@ -210,7 +210,7 @@ class LibraryDeviceTest {
                 val cancel = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)cancel"))), 30000)
                 assertNotNull(cancel)
                 cancel.click()
-                assertTrue(device.wait(Until.hasObject(By.text("No se pudo completar la instalación")), 10000))
+                assertTrue(device.wait(Until.hasObject(By.res(context.packageName, "installStage").text("No se pudo completar la instalación")), 25000))
                 assertNotNull(device.findObject(By.text("Instalación alternativa")))
                 device.findObject(By.text("Cerrar")).click()
             }
@@ -251,7 +251,7 @@ class LibraryDeviceTest {
                 assertTrue("Installation screen must show the real result",
                     device.wait(Until.hasObject(By.text("Aplicación instalada")), 20000))
                 assertNotNull(device.findObject(By.text("Cerrar")))
-                val open = device.findObject(By.text("Abrir"))
+                val open = device.wait(Until.findObject(By.res(context.packageName, "installOpen").text("Abrir").enabled(true)), 10000)
                 assertNotNull("Must offer to open the installed clone", open)
                 open.click()
                 assertTrue("The renamed app must launch", device.wait(Until.hasObject(By.pkg(clonePackage)), 15000))

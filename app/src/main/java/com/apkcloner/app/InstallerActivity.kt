@@ -20,9 +20,13 @@ class InstallerActivity : AppCompatActivity() {
     private var beforeUpdate: Long? = null
     private var sessionMode = false
     private var terminal = false
+    private var waitingExternal = false
+    private var leftForInstaller = false
     private var checking: Job? = null
 
     private val confirmation = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        waitingExternal = false
+        leftForInstaller = false
         if (terminal) return@registerForActivityResult
         record("Regreso del instalador: result=${result.resultCode}, detalle=${result.data?.getIntExtra("android.intent.extra.INSTALL_RESULT", 0)}")
         if (sessionMode) {
@@ -41,6 +45,8 @@ class InstallerActivity : AppCompatActivity() {
         beforeUpdate = savedInstanceState?.takeIf { it.containsKey("beforeUpdate") }?.getLong("beforeUpdate")
         sessionMode = savedInstanceState?.getBoolean("sessionMode") ?: false
         terminal = savedInstanceState?.getBoolean("terminal") ?: false
+        waitingExternal = savedInstanceState?.getBoolean("waitingExternal") ?: false
+        leftForInstaller = savedInstanceState?.getBoolean("leftForInstaller") ?: false
         binding.installName.text = expectedPackage
         binding.installClose.setOnClickListener { finish() }
         binding.installOpen.setOnClickListener {
@@ -72,6 +78,21 @@ class InstallerActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        if (waitingExternal) leftForInstaller = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Some OEM installers finish without returning an Activity result. Never leave the user waiting silently.
+        if (waitingExternal && leftForInstaller && !terminal && checking?.isActive != true) {
+            waitingExternal = false
+            leftForInstaller = false
+            checkInstalled(60, null)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasExtra(PackageInstaller.EXTRA_STATUS)) handleSession(intent)
@@ -84,6 +105,8 @@ class InstallerActivity : AppCompatActivity() {
         beforeUpdate?.let { outState.putLong("beforeUpdate", it) }
         outState.putBoolean("sessionMode", sessionMode)
         outState.putBoolean("terminal", terminal)
+        outState.putBoolean("waitingExternal", waitingExternal)
+        outState.putBoolean("leftForInstaller", leftForInstaller)
         outState.putBoolean("success", binding.installOpen.visibility == View.VISIBLE)
         outState.putString("detail", binding.installDetail.text.toString())
     }
@@ -103,6 +126,7 @@ class InstallerActivity : AppCompatActivity() {
                 }
                 record("Instalador del sistema · paquete=$expectedPackage · tamaño=${apk.length()}", reset = true)
                 progress("Esperando confirmación…", "Pulsa Instalar en la ventana de Android. El resultado aparecerá aquí.")
+                waitingExternal = true
                 confirmation.launch(request)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { fail(e.message ?: "No se pudo abrir el instalador del sistema") }
@@ -138,6 +162,7 @@ class InstallerActivity : AppCompatActivity() {
             if (request == null) fail("Android no proporcionó la confirmación de instalación.")
             else {
                 progress("Esperando confirmación…", "Pulsa Instalar en la ventana de Android.")
+                waitingExternal = true
                 runCatching { confirmation.launch(request) }.onFailure { fail("No se pudo abrir la confirmación: ${it.message}") }
             }
         } else if (status == PackageInstaller.STATUS_SUCCESS) checkInstalled(20, null)
@@ -184,6 +209,8 @@ class InstallerActivity : AppCompatActivity() {
 
     private fun showResult(success: Boolean, message: String) {
         terminal = true
+        waitingExternal = false
+        leftForInstaller = false
         binding.installProgress.visibility = View.GONE
         binding.installStage.text = if (success) "Aplicación instalada" else "No se pudo completar la instalación"
         binding.installDetail.text = message
@@ -196,6 +223,7 @@ class InstallerActivity : AppCompatActivity() {
     }
 
     private fun record(message: String, reset: Boolean = false) {
+        android.util.Log.i("ApkClonerInstall", message)
         runCatching {
             val file = File(filesDir, "last-install.txt")
             if (reset) file.writeText("APK Cloner ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE}\n")

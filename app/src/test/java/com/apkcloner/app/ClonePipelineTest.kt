@@ -211,6 +211,41 @@ class ClonePipelineTest {
         assertTrue(ApkVerifier.Builder(result.apkFile).build().verify().isVerified)
     }
 
+    @Test fun namespacesSdkProvidersAndCustomPermissionsThatDoNotUseTheAppPackage() {
+        val input = File(workDir("sdk-input"), "sdk.apk")
+        val module = ApkModule.loadApkFile(File(fixtures, "base.apk"))
+        try {
+            val elements = module.androidManifest.recursiveElements()
+            while (elements.hasNext()) {
+                val element = elements.next()
+                when (element.name) {
+                    "provider" -> element.searchAttributeByName("authorities").setValueAsString("com.sdk.provider;com.example.original.provider")
+                    "permission", "uses-permission" -> element.searchAttributeByName("name").setValueAsString("com.sdk.PRIVATE")
+                    "activity" -> element.searchAttributeByName("permission").setValueAsString("com.sdk.PRIVATE")
+                }
+            }
+            module.refreshManifest()
+            module.writeApk(input)
+        } finally { module.close() }
+        val result = runClone("sdk-identifiers", listOf(input))
+        val output = ApkModule.loadApkFile(result.apkFile)
+        try {
+            val elements = output.androidManifest.recursiveElements()
+            while (elements.hasNext()) {
+                val element = elements.next()
+                when (element.name) {
+                    "provider" -> assertEquals("com.sdk.provider.com.example.original.clone;com.example.original.clone.provider",
+                        element.searchAttributeByName("authorities").valueAsString)
+                    "permission", "uses-permission" -> assertEquals("com.sdk.PRIVATE.com.example.original.clone",
+                        element.searchAttributeByName("name").valueAsString)
+                    "activity" -> assertEquals("com.sdk.PRIVATE.com.example.original.clone",
+                        element.searchAttributeByName("permission").valueAsString)
+                }
+            }
+        } finally { output.close() }
+        assertTrue(ApkVerifier.Builder(result.apkFile).build().verify().isVerified)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsBlankCustomName() {
         ClonePipeline(workDir("blank"), signer()).clone(listOf(File(fixtures, "base.apk")),

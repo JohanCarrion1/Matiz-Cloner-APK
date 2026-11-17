@@ -11,6 +11,8 @@
             <com.google.android.material.textfield.TextInputEditText android:id="@+id/suffixInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textNoSuggestions" android:maxLines="1" android:maxLength="40" android:importantForAutofill="no"/>
         </com.google.android.material.textfield.TextInputLayout>
         <TextView android:id="@+id/previewPackage" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="11sp" android:textColor="@color/muted" android:fontFamily="monospace"/>
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/adaptCode" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Compatibilidad avanzada" android:checked="true" android:layout_marginTop="12dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Adapta referencias internas para reducir errores al abrir el clon. Si una app no admite este modo, desactívalo y vuelve a crearla." android:textSize="12sp" android:textColor="@color/muted" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/clone_info" android:textSize="13sp" android:textColor="@color/muted"/>
     </LinearLayout>
 </ScrollView>

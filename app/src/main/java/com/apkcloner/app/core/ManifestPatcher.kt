@@ -28,7 +28,8 @@ object ManifestPatcher {
         oldPackage: String,
         newPackage: String,
         newLabel: String
-    ) {
+    ): Map<String, String> {
+        val identifiers = mutableMapOf(oldPackage to newPackage)
         // Resolve component class names against the ORIGINAL package before changing it.
         val components = manifest.recursiveElements()
         while (components.hasNext()) {
@@ -71,6 +72,14 @@ object ManifestPatcher {
                 ownPermissions[value] = uniqueIdentifier(value, oldPackage, newPackage)
             }
         }
+        identifiers.putAll(ownPermissions)
+        val providers = manifest.recursiveElements()
+        while (providers.hasNext()) {
+            val element = providers.next()
+            element.searchAttributeByName("authorities")?.valueAsString?.split(';')?.filter { it.isNotBlank() }?.forEach {
+                identifiers[it] = uniqueIdentifier(it, oldPackage, newPackage)
+            }
+        }
         val iterator = manifest.recursiveElements()
         while (iterator.hasNext()) {
             val element = iterator.next()
@@ -78,6 +87,7 @@ object ManifestPatcher {
         }
 
         removePlayMetadata(manifest)
+        return identifiers
     }
 
     private fun patchElement(

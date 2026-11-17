@@ -73,14 +73,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun packageTaken(name: String) = CloneManager.isInstalled(context, name) || state.value.apks.any { it.packageName == name }
 
-    fun clone(entry: AppEntry, suffix: String, label: String) {
+    fun clone(entry: AppEntry, suffix: String, label: String, adaptCode: Boolean = true) {
         if (state.value.busy) return
         if (packageTaken(entry.packageName + suffix)) {
             mutable.update { it.copy(error = "Este identificador ya existe. Elige otro sufijo.") }
             return
         }
         mutable.update { it.copy(busy = true, cloning = true, cloneLabel = label, status = "Preparando clonación…") }
-        try { CloneService.start(context, entry, suffix, label) }
+        try { CloneService.start(context, entry, suffix, label, adaptCode) }
         catch (e: Exception) { mutable.update { it.copy(busy = false, cloning = false,
             error = "No se pudo iniciar la clonación: ${e.message}") } }
     }

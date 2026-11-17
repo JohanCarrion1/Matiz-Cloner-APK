@@ -80,7 +80,7 @@ Las apps grandes necesitan espacio para el proceso, la biblioteca y la copia en 
 
 ## Licencias
 
-ARSCLib (REAndroid, Apache-2.0), apksig (Android, Apache-2.0), AndroidX y Material Components. El proceso de fusión sigue el diseño de APKEditor (REAndroid, Apache-2.0).
+ARSCLib (REAndroid, Apache-2.0), apksig (Android, Apache-2.0), dexlib2 (smali, BSD), Guava (Apache-2.0), AndroidX y Material Components. El proceso de fusión sigue el diseño de APKEditor (REAndroid, Apache-2.0).
 
 ## Iconos e instalación en 1.1.4
 
@@ -89,3 +89,15 @@ Las tarjetas de Mis APK cargan el icono desde el archivo guardado, sin sustituir
 La pantalla de instalación presenta la app seleccionada y abre el instalador del sistema mediante una URI con permiso temporal de lectura. Al comprobar que el paquete se ha instalado o actualizado, ofrece Abrir y Cerrar. Si no se completa, muestra un resultado y permite usar la instalación alternativa por sesión. El diagnóstico incluye los resultados que devuelve Android.
 
 Para verificar esta ruta durante el desarrollo, Run workflow permite activar «Comprobar instalación en Android»: realiza pruebas con el APK firmado dentro del mismo trabajo y no publica archivos adicionales. La descarga habitual sigue siendo únicamente el APK release.
+
+## Compatibilidad y actualizaciones en 1.1.5
+
+La opción **Compatibilidad avanzada**, activada por defecto, adapta constantes exactas del paquete, identificadores de proveedores, permisos propios y URI content:// en el código DEX. Se conservan los nombres y tipos de clases, incluidos los utilizados mediante reflexión. Los DEX se procesan individualmente, después de liberar los recursos de fusión. Se puede desactivar esta opción y volver a crear el clon si una app no admite el modo. No se modifican verificaciones de firma, servicios externos ni bibliotecas nativas.
+
+Cada APK se verifica con apksig antes de guardarlo. En Mis APK, **Analizar APK** muestra arquitecturas, Android mínimo, certificado y conflictos de proveedores. La instalación comprueba también la arquitectura y la compatibilidad de firma con una instalación existente.
+
+`signing.properties` fija el certificado SHA-256 de las actualizaciones. `preBuild` rechaza un keystore diferente; Actions comprueba además el certificado, paquete y versión del APK final antes de entregarlo. Tanto debug como release usan el certificado retenido. **Acerca de** muestra la firma de la instalación actual. El hash del ZIP/APK cambia al cambiar el contenido; ese hash no es el certificado de firma.
+
+La verificación opcional de Android instala el release 1.1.4, guarda una entrada real en la biblioteca y un marcador de preferencias, actualiza con `adb install -r` a la nueva versión y comprueba que los datos y la fecha de primera instalación se conservan. También lanza un clon de prueba que falla si las referencias fijas de paquete o proveedor no se adaptaron.
+
+Las versiones release auditadas 1.1.1, 1.1.3 y 1.1.4 comparten el certificado fijado. No es posible actualizar una instalación antigua firmada con una clave privada distinta sin disponer de esa clave.

@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.action_extract -> confirmExtraction()
                 R.id.action_about -> MaterialAlertDialogBuilder(this)
                     .setTitle("APK Cloner · ${BuildConfig.VERSION_NAME}")
-                    .setMessage("Tu espacio personal para clonar aplicaciones.\n\nLos clones empiezan sin los datos ni las sesiones de la app original. Algunas apps pueden rechazar una firma nueva.\n\nLos APK quedan en Mis APK y se copian a Descargas/APKCloner. Para recuperar archivos anteriores, usa Importar APK.")
+                    .setMessage("Tu espacio personal para clonar aplicaciones.\n\nLos clones empiezan sin los datos ni las sesiones de la app original. Algunas apps pueden rechazar una firma nueva.\n\nLos APK quedan en Mis APK y se copian a Descargas/APKCloner. Para recuperar archivos anteriores, usa Importar APK.\n\n${SigningIdentity.describe(this)}")
                     .setPositiveButton("Entendido", null).show()
             }
             true
@@ -268,7 +268,7 @@ class MainActivity : AppCompatActivity() {
                     model.packageTaken(entry.packageName + suffix) -> form.suffixLayout.error = "Ya existe. Usa otro sufijo para crear un clon independiente."
                     else -> {
                         dialog.dismiss()
-                        model.clone(entry, suffix, name)
+                        model.clone(entry, suffix, name, form.adaptCode.isChecked)
                         if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
                                 this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -297,14 +297,23 @@ class MainActivity : AppCompatActivity() {
     private fun showApkOptions(item: SavedApk) {
         if (model.state.value.busy) return
         val installed = CloneManager.isInstalled(this, item.packageName)
-        val actions = if (installed) arrayOf("Abrir aplicación", "Guardar copia en Descargas", "Quitar de Mis APK")
-            else arrayOf("Guardar copia en Descargas", "Quitar de Mis APK")
+        val actions = if (installed) arrayOf("Abrir aplicación", "Analizar APK", "Guardar copia en Descargas", "Quitar de Mis APK")
+            else arrayOf("Analizar APK", "Guardar copia en Descargas", "Quitar de Mis APK")
         MaterialAlertDialogBuilder(this).setTitle(item.label).setItems(actions) { _, index ->
             when (actions[index]) {
                 "Abrir aplicación" -> {
                     val intent = packageManager.getLaunchIntentForPackage(item.packageName)
                     if (intent != null) runCatching { startActivity(intent) }.onFailure { model.status("No se pudo abrir la aplicación") }
                     else model.status("Esta aplicación no tiene una pantalla de inicio")
+                }
+                "Analizar APK" -> lifecycleScope.launch {
+                    val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { ApkInspector.report(applicationContext, model.library.file(item)) }.getOrElse { it.message ?: "No se pudo analizar el APK" }
+                    }
+                    MaterialAlertDialogBuilder(this@MainActivity).setTitle("Análisis de compatibilidad").setMessage(report)
+                        .setPositiveButton("Cerrar", null).setNeutralButton("Copiar") { _, _ ->
+                            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Análisis APK", report))
+                        }.show()
                 }
                 "Guardar copia en Descargas" -> {
                     if (model.canExport()) model.export(item)

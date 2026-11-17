@@ -32,7 +32,7 @@ object CloneManager {
     }
 
     fun runClone(context: Context, entry: AppEntry, suffix: String, label: String,
-                 progress: (String) -> Unit): ClonePipeline.Result {
+                 adaptCode: Boolean = true, progress: (String) -> Unit): ClonePipeline.Result {
         val sources = listOf(File(entry.sourceDir)) + entry.splitDirs.orEmpty().map { File(it) }
         sources.firstOrNull { !it.isFile || !it.canRead() }?.let {
             throw CloneException("No se puede leer ${it.name}. Vuelve a cargar la lista de aplicaciones.")
@@ -47,7 +47,7 @@ object CloneManager {
         val workDir = File(context.cacheDir, "clone_${UUID.randomUUID()}").apply { mkdirs() }
         return try {
             ClonePipeline(workDir, signer).clone(sources, entry.packageName, suffix,
-                entry.appName, label, progress)
+                entry.appName, label, adaptCode, progress)
         } catch (e: OutOfMemoryError) {
             workDir.deleteRecursively()
             throw CloneException("No hay memoria suficiente para clonar esta aplicación en este dispositivo. Prueba una app más pequeña.", e)

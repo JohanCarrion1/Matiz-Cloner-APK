@@ -24,10 +24,20 @@ class InstallManager(private val context: Context) {
     fun validate(apkFile: File, packageName: String) {
         require(apkFile.isFile && apkFile.length() > 0) { "El APK ya no está disponible. Vuelve a importarlo." }
         val info = context.packageManager.getPackageArchiveInfo(apkFile.path,
-            android.content.pm.PackageManager.GET_PROVIDERS or android.content.pm.PackageManager.GET_PERMISSIONS)
+            android.content.pm.PackageManager.GET_PROVIDERS or android.content.pm.PackageManager.GET_PERMISSIONS or android.content.pm.PackageManager.GET_SIGNATURES)
             ?: error("Android no puede leer este APK. Vuelve a crearlo o importarlo.")
         require(info.packageName == packageName) { "El archivo no corresponde a la aplicación seleccionada." }
         check(canInstall()) { "Activa el permiso para instalar aplicaciones" }
+        val installed = runCatching { context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNATURES) }.getOrNull()
+        if (installed != null) {
+            check(SigningIdentity.fingerprints(info) == SigningIdentity.fingerprints(installed)) {
+                "La firma del APK no coincide con la instalada. Android no permite actualizarla con otra clave. Certificado del APK: ${SigningIdentity.fingerprints(info).joinToString()}. Instalado: ${SigningIdentity.fingerprints(installed).joinToString()}."
+            }
+        }
+        val abis = ApkInspector.nativeAbis(apkFile)
+        check(abis.isEmpty() || abis.any { it in android.os.Build.SUPPORTED_ABIS }) {
+            "El APK contiene bibliotecas ${abis.joinToString()}, incompatibles con este teléfono (${android.os.Build.SUPPORTED_ABIS.joinToString()})."
+        }
         for (provider in info.providers.orEmpty()) {
             for (authority in provider.authority.orEmpty().split(';').filter { it.isNotBlank() }) {
                 val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName

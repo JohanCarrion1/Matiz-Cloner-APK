@@ -16,4 +16,17 @@ object AppIcons {
             }
         }.getOrNull()
     }
+    suspend fun archive(context: Context, file: java.io.File): Drawable? = withContext(Dispatchers.IO) {
+        val key = "apk:${file.absolutePath}:${file.length()}:${file.lastModified()}"
+        cache.get(key)?.newDrawable(context.resources) ?: runCatching {
+            val info = context.packageManager.getPackageArchiveInfo(file.path, 0)?.applicationInfo
+                ?: return@runCatching null
+            info.sourceDir = file.path
+            info.publicSourceDir = file.path
+            context.packageManager.getApplicationIcon(info).also { icon ->
+                icon.constantState?.let { cache.put(key, it) }
+            }
+        }.getOrNull()
+    }
+
 }

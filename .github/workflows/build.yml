@@ -12,6 +12,10 @@ on:
         description: 'Versión, por ejemplo 1.1.3 (vacío: version.properties)'
         required: false
         type: string
+      verify_install:
+        description: 'Comprobar instalación en Android (sin descargas adicionales)'
+        default: false
+        type: boolean
       publish:
         description: 'Añadir también el APK a una versión privada de GitHub'
         default: false
@@ -54,6 +58,23 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon -PappVersion="$APP_VERSION" assembleRelease
+      - name: Preparar pruebas de instalación
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_install
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Comprobar instalación del APK firmado en Android 15
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_install
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/verify_install.sh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.name }}
       - name: Verificar y preparar el único APK
         env:
           APP_VERSION: ${{ steps.version.outputs.name }}

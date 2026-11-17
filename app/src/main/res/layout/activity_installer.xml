@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/background">
+    <com.google.android.material.appbar.MaterialToolbar android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:title="Instalación" app:titleTextColor="@color/ink" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="28dp">
+            <ImageView android:id="@+id/installIcon" android:layout_width="80dp" android:layout_height="80dp" android:src="@android:drawable/sym_def_app_icon" android:contentDescription="@null" />
+            <TextView android:id="@+id/installName" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="24sp" android:fontFamily="sans-serif-medium" android:textColor="@color/ink" android:layout_marginTop="20dp" />
+            <TextView android:id="@+id/installStage" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Preparando instalación…" android:textColor="@color/ink" android:textSize="18sp" android:layout_marginTop="16dp" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/installProgress" android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true" android:layout_marginTop="24dp" />
+            <TextView android:id="@+id/installDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textColor="@color/muted" android:textSize="14sp" android:layout_marginTop="20dp" />
+        </LinearLayout>
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingBottom="16dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/installOpen" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abrir" android:minHeight="48dp" android:layout_marginTop="8dp" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/installAlternative" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Instalación alternativa" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/installClose" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Cerrar" />
+    </LinearLayout>
+</LinearLayout>

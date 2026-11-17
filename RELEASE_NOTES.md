@@ -1,10 +1,11 @@
-APK Cloner 1.1.3 para uso personal.
+APK Cloner 1.1.4 para uso personal.
 
-- Una sola compilación en Actions y una sola descarga: únicamente el APK release firmado.
-- Se retiran de las descargas el APK debug, los reportes y otros archivos auxiliares.
-- Icono PNG en cinco tamaños para instaladores; se conserva el icono adaptativo para launchers compatibles.
-- Comprobación del nombre y de los iconos dentro del APK antes de entregarlo.
+- «Mis APK» muestra el icono leído del APK de cada clon, también en la biblioteca existente.
+- Nueva pantalla de instalación con el nombre y el icono de la app, progreso y resultado visible.
+- Instalador normal de Android con acceso temporal al APK mediante FileProvider.
+- Instalación alternativa por sesión, sin cerrar su pantalla mientras Android solicita confirmación.
+- Al instalar se muestran «Abrir» y «Cerrar». Si se cancela o falla, se muestra el resultado y se puede usar la vía alternativa.
+- Identificadores propios para los proveedores y permisos de SDK que no usan el nombre del paquete original. Los clones anteriores con conflictos deben volver a crearse.
+- El diagnóstico copiable incluye el resultado de instalación, además de la clonación.
 
-En Actions, descarga **APKCloner-v1.1.3**, descomprime el ZIP e instala **APKCloner-v1.1.3.apk**. GitHub siempre comprime sus artefactos de Actions en ZIP; el ZIP no es una aplicación y no se debe renombrar a APK.
-
-Mantiene la firma de las versiones release 1.1.1 y 1.1.2 para poder actualizar sin borrar la biblioteca.
+Actions sigue ofreciendo un único archivo: **APKCloner-v1.1.4.apk**, dentro del ZIP que genera GitHub. Mantiene la firma de las versiones release anteriores y permite actualizarlas sin borrar Mis APK.

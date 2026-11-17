@@ -12,7 +12,8 @@ class ClonePipeline(
     data class Result(
         val apkFile: File,
         val packageName: String,
-        val label: String
+        val label: String,
+        val adaptedStrings: Int = 0
     )
 
     fun clone(
@@ -21,6 +22,7 @@ class ClonePipeline(
         suffix: String,
         originalLabel: String,
         cloneLabel: String = originalLabel + ManifestPatcher.LABEL_SUFFIX,
+        adaptCode: Boolean = true,
         progress: (String) -> Unit
     ): Result {
         require(sourceApks.isNotEmpty()) { "No hay APKs de origen" }
@@ -58,7 +60,7 @@ class ClonePipeline(
             val actualOldPackage = manifest.packageName
                 ?: throw CloneException("No se pudo leer el paquete original")
             require(actualOldPackage == originalPackage) { "El APK no corresponde a la aplicación seleccionada" }
-            ManifestPatcher.patch(
+            val identifiers = ManifestPatcher.patch(
                 manifest,
                 actualOldPackage,
                 newPackage,
@@ -78,9 +80,16 @@ class ClonePipeline(
             merged = null
             bundle.close()
 
+            var adaptedStrings = 0
+            val compatible = File(workDir, "compatible.apk")
+            val toAlign = if (adaptCode) {
+                progress("Adaptando compatibilidad…")
+                adaptedStrings = DexCompatPatcher(identifiers).patch(unsigned, compatible, File(workDir, "dex-work")).changedStrings
+                compatible
+            } else unsigned
             progress("Alineando…")
             val aligned = File(workDir, "aligned.apk")
-            ZipAligner().align(unsigned, aligned)
+            ZipAligner().align(toAlign, aligned)
 
             progress("Firmando…")
             val signed = File(workDir, "clon.apk")
@@ -90,9 +99,13 @@ class ClonePipeline(
                 throw CloneException("La firma del APK falló")
             }
 
-            val result = Result(signed, newPackage, newLabel)
+            progress("Verificando APK y firma…")
+            val verification = com.android.apksig.ApkVerifier.Builder(signed).build().verify()
+            if (!verification.isVerified) throw CloneException("El APK generado no superó la verificación de firma: ${verification.errors}")
+            val result = Result(signed, newPackage, newLabel, adaptedStrings)
             inputDir.deleteRecursively()
             unsigned.delete()
+            compatible.delete()
             aligned.delete()
             return result
         } catch (e: CloneException) {

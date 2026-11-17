@@ -45,7 +45,7 @@ class CloneService : Service() {
                     intent.getStringExtra("source").orEmpty(), intent.getStringArrayExtra("splits"))
                 val library = CloneLibrary(this@CloneService)
                 val result = CloneManager.runClone(this@CloneService, entry,
-                    intent.getStringExtra("suffix").orEmpty(), label) { stage ->
+                    intent.getStringExtra("suffix").orEmpty(), label, intent.getBooleanExtra("adaptCode", true)) { stage ->
                     record("$details\nEtapa: $stage")
                     mutable.value = Operation(true, label, stage)
                     notifyIfAllowed(stage, true)
@@ -63,7 +63,7 @@ class CloneService : Service() {
                         message = "Clon listo · Copia guardada en Descargas/APKCloner"
                     } catch (_: Exception) { message = "Clon en Mis APK. Puedes reintentar la copia a Descargas." }
                 }
-                record("$details\nResultado: $message\nAPK: ${item.size} bytes")
+                record("$details\nResultado: $message\nAPK: ${item.size} bytes\nReferencias internas adaptadas: ${result.adaptedStrings}")
                 mutable.value = Operation(false, label, message, item)
                 finishNotification("$label está listo. Toca para instalar desde Mis APK.")
             } catch (e: CancellationException) { throw e }
@@ -107,11 +107,11 @@ class CloneService : Service() {
         private val mutable = MutableStateFlow(Operation())
         val state = mutable.asStateFlow()
         fun acknowledge() { mutable.value = mutable.value.copy(completed = null, error = null) }
-        fun start(context: Context, entry: AppEntry, suffix: String, label: String) {
+        fun start(context: Context, entry: AppEntry, suffix: String, label: String, adaptCode: Boolean = true) {
             ContextCompat.startForegroundService(context, Intent(context, CloneService::class.java)
                 .putExtra("originalLabel", entry.appName).putExtra("package", entry.packageName)
                 .putExtra("source", entry.sourceDir).putExtra("splits", entry.splitDirs)
-                .putExtra("suffix", suffix).putExtra("label", label))
+                .putExtra("suffix", suffix).putExtra("label", label).putExtra("adaptCode", adaptCode))
         }
     }
 }

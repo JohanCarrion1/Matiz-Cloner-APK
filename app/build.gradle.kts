@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -11,6 +13,9 @@ require(appVersion.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) { "Use a version 
 val parts = appVersion.split('.').map { it.toInt() }
 require(parts[0] in 1..2100 && parts[1] in 0..999 && parts[2] in 0..999)
 val appVersionCode = parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
+val signingIdentity = Properties().apply { rootProject.file("signing.properties").inputStream().use { load(it) } }
+val pinnedCertificate = signingIdentity.getProperty("certificateSha256")
+val retainedKeystore = file("src/main/assets/cloner.keystore")
 
 android {
     namespace = "com.apkcloner.app"
@@ -24,6 +29,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion
+        buildConfigField("String", "SIGNING_SHA256", "\"$pinnedCertificate\"")
     }
 
     signingConfigs {
@@ -38,6 +44,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Every locally/CI-built variant uses the same retained certificate.
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
@@ -74,6 +84,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("io.github.reandroid:ARSCLib:1.4.0")
     implementation("com.android.tools.build:apksig:8.5.2")
+    implementation("org.smali:dexlib2:2.5.2")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
@@ -89,3 +100,25 @@ val generateTestFixtures by tasks.registering(Exec::class) {
         android.sdkDirectory, file("src/test/fixtures"), layout.buildDirectory.dir("generated/fixtures").get().asFile)
 }
 tasks.withType<Test>().configureEach { dependsOn(generateTestFixtures) }
+
+// Fail before building either variant if the retained signing identity is accidentally replaced.
+tasks.named("preBuild").configure {
+    doFirst {
+        val store = KeyStore.getInstance("PKCS12")
+        retainedKeystore.inputStream().use { store.load(it, "cloner123".toCharArray()) }
+        val digest = MessageDigest.getInstance("SHA-256").digest(store.getCertificate("cloner").encoded)
+            .joinToString("") { "%02x".format(it) }
+        check(digest == pinnedCertificate) { "El certificado cambió: se bloquea la compilación para conservar las actualizaciones." }
+    }
+}
+
+val generateCompatFixture by tasks.registering(Exec::class) {
+    inputs.dir("src/test/compat-fixture")
+    inputs.file(rootProject.file("scripts/generate_compat_fixture.py"))
+    outputs.dir(layout.buildDirectory.dir("generated/compat-assets"))
+    commandLine("python3", rootProject.file("scripts/generate_compat_fixture.py"),
+        android.sdkDirectory, file("src/test/compat-fixture"), layout.buildDirectory.dir("generated/compat-assets").get().asFile)
+}
+android.sourceSets.getByName("androidTest").assets.srcDir(layout.buildDirectory.dir("generated/compat-assets"))
+tasks.matching { it.name.contains("AndroidTest") }.configureEach { dependsOn(generateCompatFixture) }
+tasks.withType<Test>().configureEach { dependsOn(generateCompatFixture) }

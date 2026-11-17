@@ -195,6 +195,37 @@ class LibraryDeviceTest {
         }
     }
 
+    @Test fun compatibilityModeFixesHardcodedPackageAndProviderAtLaunch() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("appops set ${context.packageName} REQUEST_INSTALL_PACKAGES allow")
+        val source = File(context.cacheDir, "compat-fixture.apk")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("compat-fixture.apk").use { input ->
+            source.outputStream().use { input.copyTo(it) }
+        }
+        val clonePackage = "com.fixture.compat.clone"
+        device.executeShellCommand("pm uninstall $clonePackage")
+        val result = CloneManager.runClone(context, AppEntry("Compat Fixture", "com.fixture.compat", "1", true, null,
+            source.path, null), ".clone", "Compat Fixture (Clon)", true) { }
+        try {
+            assertTrue("Compatibility code must have been adapted", result.adaptedStrings >= 2)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                InstallManager(context).install(result.apkFile, clonePackage)
+                val install = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)install")).enabled(true)), 30000)
+                assertNotNull(install)
+                install.click()
+                val open = device.wait(Until.findObject(By.res(context.packageName, "installOpen").enabled(true)), 30000)
+                assertNotNull(open)
+                open.click()
+                assertTrue("The clone must run despite hardcoded package/provider references in the source",
+                    device.wait(Until.hasObject(By.text("Compatibilidad verificada")), 15000))
+            }
+        } finally {
+            result.apkFile.parentFile?.deleteRecursively()
+            source.delete()
+            device.executeShellCommand("pm uninstall $clonePackage")
+        }
+    }
+
     @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() = verifyInstallation(false)
     @Test fun sessionInstallationShowsOpenAndClose() = verifyInstallation(true)
 

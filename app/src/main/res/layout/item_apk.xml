@@ -1,7 +1,7 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" app:cardCornerRadius="22dp" app:cardElevation="0dp" app:strokeColor="@color/outline" app:strokeWidth="1dp" app:cardBackgroundColor="@color/surface">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/ic_clone" android:contentDescription="@null"/>
+            <ImageView android:id="@+id/apkIcon" android:layout_width="44dp" android:layout_height="44dp" android:src="@android:drawable/sym_def_app_icon" android:contentDescription="@null"/>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="12dp">
                 <TextView android:id="@+id/apkName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:textColor="@color/ink" android:fontFamily="sans-serif-medium"/>
                 <TextView android:id="@+id/apkStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.08" android:textColor="@color/primary" android:layout_marginTop="4dp"/>

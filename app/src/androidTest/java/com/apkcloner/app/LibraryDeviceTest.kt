@@ -152,7 +152,72 @@ class LibraryDeviceTest {
         CloneService.acknowledge()
     }
 
-    @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() {
+    @Test fun libraryDisplaysTheApkIconInsteadOfClonerBranding() {
+        val fixture = File(context.cacheDir, "foreign-icon.apk")
+        val module = com.reandroid.apk.ApkModule.loadApkFile(File(context.applicationInfo.sourceDir))
+        try {
+            module.apkSignatureBlock = null
+            val app = module.androidManifest.applicationElement
+            for ((name, id) in listOf("icon" to android.R.attr.icon, "roundIcon" to android.R.attr.roundIcon)) {
+                app.getOrCreateAndroidAttribute(name, id).apply {
+                    valueType = com.reandroid.arsc.value.ValueType.REFERENCE
+                    data = android.R.drawable.ic_menu_camera
+                }
+            }
+            app.getOrCreateAndroidAttribute("label", android.R.attr.label).setValueAsString("Icono de prueba")
+            module.refreshManifest()
+            module.writeApk(fixture)
+        } finally { module.close() }
+        val item = try { CloneLibrary(context).import(Uri.fromFile(fixture)) } finally { fixture.delete() }
+        created.add(item)
+        fun pixels(drawable: android.graphics.drawable.Drawable): android.graphics.Bitmap {
+            val bitmap = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 48, 48)
+            drawable.draw(android.graphics.Canvas(bitmap))
+            return bitmap
+        }
+        val expected = pixels(context.getDrawable(android.R.drawable.ic_menu_camera)!!)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            assertTrue(device.wait(Until.hasObject(By.text("Mis APK")), 10000))
+            device.findObject(By.text("Mis APK")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Icono de prueba")), 10000))
+            var matches = false
+            val deadline = android.os.SystemClock.elapsedRealtime() + 10000
+            while (!matches && android.os.SystemClock.elapsedRealtime() < deadline) {
+                activity.onActivity { screen ->
+                    val icon = screen.findViewById<android.widget.ImageView>(R.id.apkIcon)
+                    if (icon?.drawable != null) matches = pixels(icon.drawable).sameAs(expected)
+                }
+                if (!matches) android.os.SystemClock.sleep(100)
+            }
+            assertTrue("The card must render the icon read from the saved APK", matches)
+        }
+    }
+
+    @Test fun cloneCanBeInstalledAndLaunchedAlongsideOriginal() = verifyInstallation(false)
+    @Test fun sessionInstallationShowsOpenAndClose() = verifyInstallation(true)
+
+    @Test fun cancelledInstallationShowsAResultAndAlternative() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("appops set ${context.packageName} REQUEST_INSTALL_PACKAGES allow")
+        val source = context.applicationInfo
+        val result = CloneManager.runClone(context, AppEntry("APK Cloner", context.packageName, "", true, null,
+            source.sourceDir, source.splitSourceDirs), ".cancelledclone", "Clon cancelado") { }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                InstallManager(context).install(result.apkFile, result.packageName)
+                val cancel = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)cancel"))), 30000)
+                assertNotNull(cancel)
+                cancel.click()
+                assertTrue(device.wait(Until.hasObject(By.text("No se pudo completar la instalación")), 10000))
+                assertNotNull(device.findObject(By.text("Instalación alternativa")))
+                device.findObject(By.text("Cerrar")).click()
+            }
+        } finally { result.apkFile.parentFile?.deleteRecursively() }
+    }
+
+    private fun verifyInstallation(alternative: Boolean) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val clonePackage = "${context.packageName}.validationclone"
         fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -168,7 +233,7 @@ class LibraryDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTrue(device.wait(Until.hasObject(By.text("Aplicaciones")), 10000))
-                InstallManager(context).install(result.apkFile, result.packageName)
+                InstallManager(context).install(result.apkFile, result.packageName, alternative)
                 val install = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)install"))), 30000)
                 val diagnostics = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
                 device.takeScreenshot(File(diagnostics, "03-install-confirmation.png"))
@@ -183,12 +248,12 @@ class LibraryDeviceTest {
                 assertTrue("The clone must install alongside the original", CloneManager.isInstalled(context, clonePackage))
                 val info = context.packageManager.getApplicationInfo(clonePackage, 0)
                 assertEquals("Mi clon personal", context.packageManager.getApplicationLabel(info).toString())
-                val launch = context.packageManager.getLaunchIntentForPackage(clonePackage)
-                assertNotNull(launch)
-                // Package visibility can precede the final PackageInstaller callback. Let it return focus first.
-                device.waitForIdle()
-                android.os.SystemClock.sleep(1500)
-                context.startActivity(launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                assertTrue("Installation screen must show the real result",
+                    device.wait(Until.hasObject(By.text("Aplicación instalada")), 20000))
+                assertNotNull(device.findObject(By.text("Cerrar")))
+                val open = device.findObject(By.text("Abrir"))
+                assertNotNull("Must offer to open the installed clone", open)
+                open.click()
                 assertTrue("The renamed app must launch", device.wait(Until.hasObject(By.pkg(clonePackage)), 15000))
             }
         } finally {

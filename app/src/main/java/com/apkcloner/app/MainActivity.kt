@@ -126,8 +126,9 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.action_diagnostics -> {
-                    val report = java.io.File(filesDir, "last-clone.txt").takeIf { it.exists() }?.readText()
-                        ?: "Todavía no hay un intento de clonación registrado."
+                    val report = listOf("last-clone.txt", "last-install.txt").mapNotNull { name ->
+                        java.io.File(filesDir, name).takeIf { it.exists() }?.readText()
+                    }.joinToString("\n\n").ifBlank { "Todavía no hay operaciones registradas." }
                     MaterialAlertDialogBuilder(this).setTitle("Diagnóstico de clonación").setMessage(report)
                         .setPositiveButton("Copiar") { _, _ ->
                             getSystemService(android.content.ClipboardManager::class.java)

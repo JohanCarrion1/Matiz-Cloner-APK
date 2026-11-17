@@ -13,8 +13,33 @@ import java.io.File
 class InstallManager(private val context: Context) {
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
-    /** Called on IO: copying a large APK must not block the UI thread. */
-    fun install(apkFile: File, packageName: String) {
+    fun install(apkFile: File, packageName: String, alternative: Boolean = false) {
+        validate(apkFile, packageName)
+        context.startActivity(Intent(context, InstallerActivity::class.java)
+            .putExtra("apkPath", apkFile.absolutePath).putExtra("expectedPackage", packageName)
+            .putExtra("alternative", alternative)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun validate(apkFile: File, packageName: String) {
+        require(apkFile.isFile && apkFile.length() > 0) { "El APK ya no está disponible. Vuelve a importarlo." }
+        val info = context.packageManager.getPackageArchiveInfo(apkFile.path, 0)
+            ?: error("Android no puede leer este APK. Vuelve a crearlo o importarlo.")
+        require(info.packageName == packageName) { "El archivo no corresponde a la aplicación seleccionada." }
+        check(canInstall()) { "Activa el permiso para instalar aplicaciones" }
+    }
+
+    @Suppress("DEPRECATION")
+    fun systemIntent(apkFile: File): Intent {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.apkfiles", apkFile)
+        return Intent(Intent.ACTION_INSTALL_PACKAGE).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            .apply { clipData = android.content.ClipData.newRawUri("APK", uri) }
+    }
+
+    /** Alternative session-based installation, with the same visible result screen. Called on IO. */
+    fun installSession(apkFile: File, packageName: String) {
         require(apkFile.isFile && apkFile.length() > 0) { "El APK ya no está disponible. Vuelve a importarlo." }
         check(canInstall()) { "Activa el permiso para instalar aplicaciones" }
         val installer = context.packageManager.packageInstaller
@@ -31,8 +56,11 @@ class InstallManager(private val context: Context) {
                     session.fsync(out)
                 }
                 // Activity callback can present the system confirmation without a background receiver launch.
-                val intent = Intent(context, InstallResultActivity::class.java).apply {
+                val intent = Intent(context, InstallerActivity::class.java).apply {
                     action = "com.apkcloner.app.INSTALL_RESULT"
+                    putExtra("apkPath", apkFile.absolutePath)
+                    putExtra("expectedPackage", packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0

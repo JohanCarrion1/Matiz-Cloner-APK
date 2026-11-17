@@ -93,12 +93,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun installById(id: String) = runTask("Abriendo instalador…") {
         val item = library.list().find { it.id == id } ?: error("El APK ya no está en la biblioteca")
         InstallManager(context).install(library.file(item), item.packageName)
-        status("Confirma la instalación en la ventana de Android")
+        status("Instalador abierto. El resultado aparecerá en la pantalla de instalación.")
     }
 
     fun install(item: SavedApk) = runTask("Abriendo instalador…") {
         InstallManager(context).install(library.file(item), item.packageName)
-        status("Confirma la instalación en la ventana de Android")
+        status("Instalador abierto. El resultado aparecerá en la pantalla de instalación.")
     }
 
     fun export(item: SavedApk) = runTask("Guardando en Descargas…") {

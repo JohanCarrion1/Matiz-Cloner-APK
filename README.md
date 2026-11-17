@@ -81,3 +81,11 @@ Las apps grandes necesitan espacio para el proceso, la biblioteca y la copia en 
 ## Licencias
 
 ARSCLib (REAndroid, Apache-2.0), apksig (Android, Apache-2.0), AndroidX y Material Components. El proceso de fusión sigue el diseño de APKEditor (REAndroid, Apache-2.0).
+
+## Iconos e instalación en 1.1.4
+
+Las tarjetas de Mis APK cargan el icono desde el archivo guardado, sin sustituirlo por el logotipo de APK Cloner. Funciona también con la biblioteca de versiones anteriores.
+
+La pantalla de instalación presenta la app seleccionada y abre el instalador del sistema mediante una URI con permiso temporal de lectura. Al comprobar que el paquete se ha instalado o actualizado, ofrece Abrir y Cerrar. Si no se completa, muestra un resultado y permite usar la instalación alternativa por sesión. El diagnóstico incluye los resultados que devuelve Android.
+
+Para verificar esta ruta durante el desarrollo, Run workflow permite activar «Comprobar instalación en Android»: realiza pruebas con el APK firmado dentro del mismo trabajo y no publica archivos adicionales. La descarga habitual sigue siendo únicamente el APK release.

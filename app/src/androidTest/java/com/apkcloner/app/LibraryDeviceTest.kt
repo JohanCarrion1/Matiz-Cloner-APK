@@ -207,8 +207,11 @@ class LibraryDeviceTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 InstallManager(context).install(result.apkFile, result.packageName)
-                val cancel = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)cancel"))), 30000)
-                assertNotNull(cancel)
+                // Android first shows a staging screen with its own Cancel button. Wait for the real confirmation.
+                assertNotNull(device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)install")).enabled(true)), 30000))
+                device.waitForIdle()
+                val cancel = device.findObject(androidx.test.uiautomator.UiSelector().textMatches("(?i)cancel"))
+                assertTrue(cancel.exists())
                 cancel.click()
                 assertTrue(device.wait(Until.hasObject(By.res(context.packageName, "installStage").text("No se pudo completar la instalación")), 25000))
                 assertNotNull(device.findObject(By.text("Instalación alternativa")))

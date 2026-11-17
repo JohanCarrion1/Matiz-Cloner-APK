@@ -24,13 +24,19 @@ La biblioteca y las tareas sobreviven a los giros de pantalla. Cierra la clonaci
 - `-PappVersion=1.1.2` permite generar la siguiente versión.
 - `versionCode = major × 1 000 000 + minor × 1 000 + patch` mantiene el orden de actualización.
 - **Actions → Build APK → Run workflow**: indica, por ejemplo, `1.1.2`. Activa **publish** para crear una release descargable dentro de este repositorio privado.
-- También se compila/publica al subir una etiqueta como `v1.1.2`. Las compilaciones normales adjuntan APK y reportes como artefactos.
+- También se compila/publica al subir una etiqueta como `v1.1.2`. Las compilaciones normales ofrecen un solo artefacto con un solo APK release firmado. No se compila ni se distribuye una variante debug en Actions.
 - La publicación rechaza versiones iguales o inferiores a las releases existentes. No cambia la visibilidad del repositorio.
 - Instala siempre el APK release encima del release anterior. Debug y release no son intercambiables.
 
 La firma release usa el certificado personal fijo de `app/src/main/assets/cloner.keystore` (PKCS12, alias `cloner`, contraseña `cloner123`), que ya estaba incluido para firmar los clones. No se generan claves nuevas en CI. Este certificado distribuido dentro de la app es exclusivamente para este proyecto personal; no es una credencial de producción.
 
 **Importante para migrar desde 1.0:** las últimas compilaciones anteriores generaron un keystore efímero y no lo conservaron en sus artefactos. Android no permite actualizar esas instalaciones con otra firma. Guarda tus APK en Descargas, reinstala APK Cloner una vez e impórtalos; los clones ya instalados no se desinstalan. A partir de 1.1.1, mantén este certificado para poder actualizar sin borrar los datos de APK Cloner.
+
+## Descarga e icono en 1.1.3
+
+**Actions → Build APK → última ejecución correcta → Artifacts → APKCloner-v1.1.3**. GitHub descarga un ZIP con un único archivo: `APKCloner-v1.1.3.apk`. Descomprime el ZIP e instala ese APK. No renombres el ZIP a APK: Android no puede instalarlo ni leer su icono.
+
+El APK incluye iconos PNG de 48, 72, 96, 144 y 192 píxeles para instaladores, y el icono adaptativo para launchers compatibles. Conserva la firma de 1.1.1/1.1.2.
 
 ## Corrección de clonación en 1.1.2
 
@@ -49,9 +55,9 @@ JDK 17, Android SDK 34, build-tools 34.0.0 y Python 3. Configura `ANDROID_HOME` 
 ./gradlew -PappVersion=1.1.2 assembleRelease
 ```
 
-GitHub ejecuta compilación, pruebas, lint, verificación criptográfica con `apksigner` y comprobación de alineado ZIP. Los APK de pruebas se generan con `aapt2` a partir de los manifiestos de `app/src/test/fixtures`; no dependen de archivos binarios ausentes.
+Actions tiene un solo trabajo: compila el release, verifica su firma, alineado, nombre e iconos PNG y ofrece únicamente ese APK. Las pruebas permanecen en el código para ejecutarlas durante el desarrollo, sin generar compilaciones ni descargas adicionales en Actions. Los APK de pruebas se generan con `aapt2` a partir de los manifiestos de `app/src/test/fixtures`; no dependen de archivos binarios ausentes.
 
-GitHub prueba también el APK release firmado en Android 15, además del debug en Android 14.
+Las versiones anteriores se comprobaron en Android 14 y Android 15. Las pruebas instrumentadas se pueden ejecutar durante el desarrollo con `connectedDebugAndroidTest` o `-PtestRelease=true connectedReleaseAndroidTest`.
 
 Las pruebas verifican cambio de paquete, nombres personalizados en application/activities/aliases, preservación de nombres de clases, fusión de splits, eliminación de flags que impiden instalar, firmas v1/v2 y alineado de librerías. Incluyen el clonado de la propia app cuando se compila antes de ejecutar los tests.
 

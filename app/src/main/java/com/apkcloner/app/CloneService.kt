@@ -50,7 +50,7 @@ class CloneService : Service() {
                     mutable.value = Operation(true, label, stage)
                     notifyIfAllowed(stage, true)
                 }
-                val item = try { library.add(result.apkFile, result.label, result.packageName) }
+                val item = try { library.add(result.apkFile, result.label, result.packageName, originalPackage = entry.packageName) }
                     finally { result.apkFile.parentFile?.deleteRecursively() }
                 // The private APK is committed before export: a failed Downloads copy cannot lose the clone.
                 var message = "Clon guardado en Mis APK"
@@ -86,7 +86,8 @@ class CloneService : Service() {
     }
 
     private fun notifyIfAllowed(message: String, active: Boolean) {
-        if (android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (DashboardPreferences(this).notifications && (android.os.Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(message, active))
         }
     }

@@ -15,6 +15,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDeviceTest {
@@ -62,6 +65,95 @@ class LibraryDeviceTest {
             fail("Copy should fail")
         } catch (_: kotlin.io.NoSuchFileException) { }
         assertEquals(before, repository.list())
+    }
+
+    @Test fun concurrentWritesFromSeparateLibraryInstancesKeepEveryEntry() {
+        val source = File.createTempFile("library-test-", ".apk", context.cacheDir)
+        val executor = Executors.newFixedThreadPool(2)
+        val barrier = CyclicBarrier(2)
+        try {
+            source.writeText("test payload")
+            val writes = (1..2).map { writer ->
+                executor.submit {
+                    val repository = CloneLibrary(context)
+                    repeat(8) { index ->
+                        barrier.await(10, TimeUnit.SECONDS)
+                        val item = repository.add(source, "Test $writer-$index", "test.writer$writer")
+                        synchronized(created) { created.add(item) }
+                    }
+                }
+            }
+            writes.forEach { it.get(30, TimeUnit.SECONDS) }
+            val reopened = CloneLibrary(context)
+            val savedIds = reopened.list().map { it.id }.toSet()
+            assertEquals(16, created.size)
+            assertTrue(savedIds.containsAll(created.map { it.id }))
+            assertTrue(created.all { reopened.file(it).readText() == "test payload" })
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(10, TimeUnit.SECONDS)
+            source.delete()
+        }
+    }
+
+    @Test fun libraryRecoversWhenOnlyThePreviousIndexExists() {
+        val repository = CloneLibrary(context)
+        val item = repository.import(Uri.fromFile(File(context.applicationInfo.sourceDir)))
+        created.add(item)
+        val directory = repository.file(item).parentFile!!
+        val index = File(directory, "library.json")
+        val backup = File(directory, "library.json.bak")
+        assertFalse(backup.exists())
+        assertTrue(index.renameTo(backup))
+        try {
+            assertTrue(CloneLibrary(context).list().any { it.id == item.id })
+            assertTrue(index.isFile)
+        } finally {
+            if (!index.exists()) backup.renameTo(index)
+        }
+    }
+
+    @Test fun dashboardOpensAllFourSectionsAndSwitchesViewModes() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTrue(device.wait(Until.hasObject(By.text("Tus aplicaciones")), 15000))
+            device.findObject(By.desc("Vista de cuadrícula")).click()
+            assertTrue(device.wait(Until.hasObject(By.desc("Vista de lista")), 10000))
+            device.findObject(By.text("Mis clones")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Tus aplicaciones clonadas")), 10000))
+            device.findObject(By.text("Mis APK")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+            device.findObject(By.text("Ajustes")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Mi perfil")), 10000))
+            device.findObject(By.text("Apariencia")).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Cian neón")), 10000))
+            device.pressBack()
+        }
+    }
+
+    @Test fun backupRestoresTheLibraryAndLocalProfile() {
+        val repository = CloneLibrary(context)
+        val preferences = DashboardPreferences(context)
+        val originalProfile = preferences.profile
+        val archive = File.createTempFile("library-backup-", ".zip", context.cacheDir)
+        val item = repository.import(Uri.fromFile(File(context.applicationInfo.sourceDir)))
+        try {
+            preferences.profile = "Perfil de prueba"
+            val backup = DashboardBackup(context, repository, preferences)
+            backup.save(Uri.fromFile(archive))
+            repository.remove(item)
+            preferences.profile = ""
+            val before = repository.list().map { it.id }.toSet()
+            assertEquals(1, backup.restore(Uri.fromFile(archive)))
+            created += repository.list().filter { it.id !in before }
+            assertTrue(created.any { it.packageName == item.packageName && it.size == item.size })
+            assertEquals("Perfil de prueba", preferences.profile)
+            assertEquals(0, backup.restore(Uri.fromFile(archive)))
+        } finally {
+            repository.remove(item)
+            preferences.profile = originalProfile
+            archive.delete()
+        }
     }
 
     @Test fun libraryScreenAndSelectionSurviveActivityRecreation() {
@@ -116,7 +208,10 @@ class LibraryDeviceTest {
             } finally { device.setOrientationNatural() }
             device.executeShellCommand("cmd uimode night yes")
             try {
-                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 10000))
+                activity.onActivity { screen ->
+                    screen.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler).scrollToPosition(0)
+                }
+                assertTrue(device.wait(Until.hasObject(By.text("Importar APK")), 20000))
                 device.waitForIdle()
                 device.takeScreenshot(File(screenshots, "05-library-dark.png"))
             } finally { device.executeShellCommand("cmd uimode night no") }

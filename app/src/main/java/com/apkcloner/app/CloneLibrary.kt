@@ -6,6 +6,7 @@ import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 
 /** Durable private APKs plus an atomic index. Cache cleanup never removes a saved clone. */
@@ -13,14 +14,22 @@ class CloneLibrary(private val context: Context) {
     private val directory = File(context.filesDir, "clones").apply { mkdirs() }
     private val index = AtomicFile(File(directory, "library.json"))
 
-    @Synchronized fun list(): List<SavedApk> {
-        if (!index.baseFile.exists()) return emptyList()
-        val array = JSONArray(index.openRead().bufferedReader().use { it.readText() })
+    fun list(): List<SavedApk> = synchronized(lock) { readIndex() }
+
+    private fun readIndex(): List<SavedApk> {
+        val input = try {
+            index.openRead()
+        } catch (e: FileNotFoundException) {
+            // Some Android versions leave only the backup after an interrupted write.
+            if (!index.baseFile.exists() && !File(directory, "library.json.bak").exists()) return emptyList()
+            throw e
+        }
+        val array = JSONArray(input.bufferedReader().use { it.readText() })
         return (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
             SavedApk(item.getString("id"), item.getString("label"), item.getString("packageName"),
                 item.getLong("createdAt"), item.getLong("size"), item.optString("exportUri"),
-                item.optBoolean("imported"))
+                item.optBoolean("imported"), item.optString("originalPackage"))
         }.sortedByDescending { it.createdAt }
     }
 
@@ -29,25 +38,38 @@ class CloneLibrary(private val context: Context) {
         return File(directory, "${item.id}.apk")
     }
 
-    @Synchronized fun add(source: File, label: String, packageName: String, imported: Boolean = false): SavedApk {
+    fun add(source: File, label: String, packageName: String, imported: Boolean = false, originalPackage: String = ""): SavedApk {
         val item = SavedApk(UUID.randomUUID().toString(), label, packageName,
-            System.currentTimeMillis(), source.length(), imported = imported)
+            System.currentTimeMillis(), source.length(), imported = imported, originalPackage = originalPackage)
         val dest = file(item)
         try {
             source.copyTo(dest)
             check(dest.length() > 0) { "El APK está vacío" }
-            write(list() + item)
+            synchronized(lock) { write(readIndex() + item) }
             return item
         } catch (e: Exception) { dest.delete(); throw e }
     }
 
-    @Synchronized fun exported(item: SavedApk, uri: String) {
-        write(list().map { if (it.id == item.id) it.copy(exportUri = uri) else it })
+    fun exported(item: SavedApk, uri: String) {
+        synchronized(lock) {
+            write(readIndex().map { if (it.id == item.id) it.copy(exportUri = uri) else it })
+        }
     }
 
-    @Synchronized fun remove(item: SavedApk) {
-        write(list().filterNot { it.id == item.id })
-        file(item).delete()
+    fun remove(item: SavedApk) = removeAll(listOf(item))
+
+    fun removeAll(items: List<SavedApk>) {
+        val ids = items.map { it.id }.toSet()
+        synchronized(lock) {
+            write(readIndex().filterNot { it.id in ids })
+            items.forEach { file(it).delete() }
+        }
+    }
+
+    fun rename(item: SavedApk, label: String) {
+        synchronized(lock) {
+            write(readIndex().map { if (it.id == item.id) it.copy(label = label) else it })
+        }
     }
 
     fun import(uri: Uri): SavedApk {
@@ -69,13 +91,19 @@ class CloneLibrary(private val context: Context) {
             put("id", item.id); put("label", item.label); put("packageName", item.packageName)
             put("createdAt", item.createdAt); put("size", item.size)
             put("exportUri", item.exportUri); put("imported", item.imported)
+            put("originalPackage", item.originalPackage)
         }) }
         val out = index.startWrite()
         try { out.write(array.toString().toByteArray()); index.finishWrite(out) }
         catch (e: Exception) { index.failWrite(out); throw e }
     }
+
+    private companion object {
+        // The activity's view model and CloneService use separate instances in the same process.
+        val lock = Any()
+    }
 }
 
 data class SavedApk(val id: String, val label: String, val packageName: String,
                     val createdAt: Long, val size: Long, val exportUri: String = "",
-                    val imported: Boolean = false)
+                    val imported: Boolean = false, val originalPackage: String = "")

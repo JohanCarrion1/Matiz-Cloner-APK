@@ -20,6 +20,10 @@ on:
         description: 'Añadir también el APK a una versión privada de GitHub'
         default: false
         type: boolean
+      draft_download:
+        description: 'Adjuntar el APK a un borrador de release cuando no se pueda usar el almacenamiento de artefactos'
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -92,6 +96,7 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/APKCloner-v${APP_VERSION}.apk"
       - name: Descargar APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.draft_download) }}
         id: apk
         uses: actions/upload-artifact@v5
         with:
@@ -101,6 +106,7 @@ jobs:
           compression-level: 0
           retention-days: 90
       - name: Enlace de descarga
+        if: steps.apk.outcome == 'success'
         env:
           APK_URL: ${{ steps.apk.outputs.artifact-url }}
           APP_VERSION: ${{ steps.version.outputs.name }}
@@ -111,6 +117,17 @@ jobs:
             echo ''
             echo "GitHub entrega los artefactos de Actions en ZIP. Descomprímelo e instala APKCloner-v${APP_VERSION}.apk. Contiene únicamente el APK firmado."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Adjuntar APK a un borrador de release
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          RELEASE_URL=$(gh release create "apk-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            "dist/APKCloner-v${APP_VERSION}.apk" --draft --target "$GITHUB_SHA" \
+            --title "APK Cloner ${APP_VERSION} · Build ${GITHUB_RUN_NUMBER}" \
+            --notes "APK firmado y verificado en la ejecución ${GITHUB_RUN_ID} de GitHub Actions.")
+          echo "[Descargar el APK firmado desde el borrador]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
       - name: Versión privada opcional
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
         env:

@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun isUserApplication(flags: Int): Boolean =
+    flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
     val library = CloneLibrary(context)
@@ -55,8 +58,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val info = pi.applicationInfo ?: return@mapNotNull null
                         if (pi.packageName == context.packageName) return@mapNotNull null
                         AppEntry(pm.getApplicationLabel(info).toString(), pi.packageName,
-                            pi.versionName ?: "", (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
-                                pm.getLaunchIntentForPackage(pi.packageName) != null,
+                            pi.versionName ?: "", isUserApplication(info.flags),
                             null, info.sourceDir, info.splitSourceDirs)
                     }.sortedBy { it.appName.lowercase() }
                 }

@@ -95,6 +95,7 @@ class InstallerActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (intent.hasExtra(PackageInstaller.EXTRA_STATUS)) handleSession(intent)
     }
 

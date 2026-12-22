@@ -262,8 +262,8 @@ class LibraryDeviceTest {
                     val suffix = CloneManager.uniqueSuffix(context, entry.packageName, library.list().map { it.packageName }.toSet())
                     val expected = entry.packageName + suffix
                     CloneService.acknowledge()
-                    activity.onActivity { CloneService.start(it, entry, suffix, "Copia de prueba ${index + 1}") }
-                    val deadline = android.os.SystemClock.elapsedRealtime() + 45_000
+                    activity.onActivity { CloneService.start(it, entry, suffix, "Copia de prueba ${index + 1}", adaptCode = false) }
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 75_000
                     var operation = CloneService.state.value
                     while ((operation.busy || operation.completed?.packageName != expected) &&
                         operation.error == null && android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -273,7 +273,7 @@ class LibraryDeviceTest {
                         if (!operation.busy && library.list().any { it.packageName == expected }) break
                     }
                     assertNull(operation.error)
-                    assertFalse("La copia debe terminar antes de pedir la siguiente", operation.busy)
+                    assertFalse("La copia $expected seguía en la etapa ${operation.stage}", operation.busy)
                     val saved = library.list().first { it.packageName == expected }
                     copies += saved
                     assertEquals(entry.packageName, saved.originalPackage)

@@ -44,6 +44,23 @@ class ClonePipelineTest {
     }
 
     @Test
+    fun cloneSameFixtureFourTimesWithDistinctPackages() {
+        val source = listOf(File(fixtures, "base.apk"))
+        val original = "com.example.original"
+        val reserved = linkedSetOf<String>()
+        repeat(4) { index ->
+            val suffix = firstAvailableCloneSuffix(original, reserved) { false }
+            val result = ClonePipeline(workDir("multiple-$index"), signer()).clone(
+                source, original, suffix, "Fixture App", adaptCode = false
+            ) { }
+            assertEquals(original + suffix, result.packageName)
+            assertTrue(reserved.add(result.packageName))
+            assertTrue(ApkVerifier.Builder(result.apkFile).build().verify().isVerified)
+        }
+        assertEquals(setOf("$original.clone", "$original.clone2", "$original.clone3", "$original.clone4"), reserved)
+    }
+
+    @Test
     fun cloneSingleApkPatchesManifestAndSigns() {
         val result = runClone("single", listOf(File(fixtures, "base.apk")))
         assertEquals("com.example.original.clone", result.packageName)

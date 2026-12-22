@@ -108,6 +108,8 @@ class ClonePipeline(
             compatible.delete()
             aligned.delete()
             return result
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
         } catch (e: CloneException) {
             throw e
         } catch (e: Exception) {

@@ -30,4 +30,7 @@
     <string name="about">Acerca de APK Cloner</string>
     <string name="empty_title">Tu primer clon empieza aquí</string>
     <string name="empty_description">Crea un clon desde Aplicaciones o importa un APK.</string>
+    <string name="clone_progress_percent">%1$d%%</string>
+    <string name="clone_progress_ratio">%1$d/100</string>
+    <string name="clone_progress_duration">%1$.1f s</string>
 </resources>

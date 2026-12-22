@@ -27,7 +27,7 @@ internal enum class Glyph {
     APPS, COPY, DOWNLOAD, UPLOAD, SETTINGS, SEARCH, BELL, MORE, ADD, TOOLS, LIST,
     BOX, DISK, CLOCK, CHECK, PLAY, PAUSE, WARNING, BROOM, REFRESH, SHARE, TRASH,
     STAR, FILTER, SORT, CHEVRON, BACK, INFO, SHIELD, KEY, LOCK, PERSON, GLOBE, PAINT,
-    ACCESS, EXIT, FOLDER, ANDROID, SLIDERS, MIC, CLOUD
+    ACCESS, EXIT, FOLDER, ANDROID, SLIDERS, MIC, CLOUD, CLOSE
 }
 
 internal class NeonUi(private val context: Context, preferences: DashboardPreferences) {
@@ -169,6 +169,7 @@ private class GlyphView(context: Context, private val glyph: Glyph, color: Int) 
             Glyph.STAR -> line(12f, 2f, 15f, 8f, 22f, 9f, 17f, 14f, 18f, 21f, 12f, 18f, 6f, 21f, 7f, 14f, 2f, 9f, 9f, 8f, 12f, 2f)
             Glyph.FILTER -> line(3f, 4f, 21f, 4f, 15f, 12f, 15f, 20f, 9f, 17f, 9f, 12f, 3f, 4f)
             Glyph.SORT -> { line(7f, 4f, 7f, 20f, 3f, 16f); line(7f, 20f, 11f, 16f); line(17f, 20f, 17f, 4f, 13f, 8f); line(17f, 4f, 21f, 8f) }
+            Glyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
             Glyph.CHEVRON -> line(9f, 5f, 16f, 12f, 9f, 19f)
             Glyph.BACK -> { line(13f, 5f, 6f, 12f, 13f, 19f); line(6f, 12f, 21f, 12f) }
             Glyph.INFO -> { circle(12f, 12f, 9f); circle(12f, 7f, .65f); line(12f, 11f, 12f, 17f) }

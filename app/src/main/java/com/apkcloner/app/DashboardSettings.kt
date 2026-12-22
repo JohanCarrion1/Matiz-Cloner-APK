@@ -7,7 +7,6 @@ import android.provider.Settings
 import android.text.InputFilter
 import android.text.format.Formatter
 import android.widget.EditText
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 internal class DashboardSettings(
     private val activity: MainActivity,
@@ -32,7 +31,7 @@ internal class DashboardSettings(
         return true
     }
 
-    private fun dialog(title: String) = MaterialAlertDialogBuilder(activity).setTitle(title)
+    private fun dialog(title: String) = neonDialog(activity, title)
 
     private fun editProfile() {
         val input = EditText(activity).apply {

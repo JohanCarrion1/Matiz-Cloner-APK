@@ -19,8 +19,6 @@ import android.text.InputFilter
 import android.text.format.Formatter
 import android.view.View
 import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.OnBackPressedCallback
@@ -35,7 +33,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.apkcloner.app.core.ClonePipeline
 import com.apkcloner.app.databinding.DialogCloneBinding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,8 +48,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingExport = emptyList<String>()
     private val updates = ArrayDeque<String>()
     private var installing = false
-    private var cloningDialog: AlertDialog? = null
-    private var cloningStage: TextView? = null
+    private var cloningDialog: CloneProgressPanel? = null
     private var cloningHidden = false
     private var authentication: (() -> Unit)? = null
     private var authenticationCancelled: (() -> Unit)? = null
@@ -141,6 +137,7 @@ class MainActivity : AppCompatActivity() {
             installAfterImport = restored.getBoolean("installAfterImport")
             updates.addAll(restored.getStringArrayList("updates").orEmpty())
             installing = restored.getBoolean("installing")
+            cloningHidden = restored.getBoolean("cloningHidden")
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -196,6 +193,7 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean("installAfterImport", installAfterImport)
         outState.putStringArrayList("updates", ArrayList(updates))
         outState.putBoolean("installing", installing)
+        outState.putBoolean("cloningHidden", cloningHidden)
     }
 
     private fun deliverEvents(state: ScreenState) {
@@ -210,7 +208,7 @@ class MainActivity : AppCompatActivity() {
             if (installAfterImport) {
                 installAfterImport = false
                 requestInstall(item)
-            } else dialog("${item.label} está listo").setMessage("Tu APK está en Mis APK. Android te pedirá confirmar la instalación.")
+            } else dialog("${item.label} está listo").setMessage("Tu APK está en Mis APK. Android te pedirá confirmar la instalación. Si el servicio requiere la aplicación oficial para iniciar sesión, abre la original.")
                 .setPositiveButton("Instalar ahora") { _, _ -> requestInstall(item) }
                 .setNegativeButton("Después", null).show()
         }
@@ -223,25 +221,15 @@ class MainActivity : AppCompatActivity() {
             cloningHidden = false
             return
         }
-        if (preferences.lock && !unlocked) return
-        if (cloningDialog == null && !cloningHidden) {
-            val content = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                val padding = (24 * resources.displayMetrics.density).toInt()
-                setPadding(padding, padding / 2, padding, padding)
-                addView(TextView(this@MainActivity).apply {
-                    text = "${state.cloneLabel}\nPuedes seguir usando el teléfono. El APK aparecerá en Mis APK al terminar."
-                })
-                addView(com.google.android.material.progressindicator.LinearProgressIndicator(this@MainActivity).apply {
-                    isIndeterminate = true
-                })
-                cloningStage = TextView(this@MainActivity).also(::addView)
-            }
-            cloningDialog = dialog("Clonando app").setView(content).setCancelable(false)
-                .setNegativeButton("Continuar en segundo plano") { _, _ -> cloningHidden = true; cloningDialog = null }
-                .create().also(AlertDialog::show)
+        if ((preferences.lock && !unlocked) || cloningHidden) return
+        if (cloningDialog == null) {
+            cloningDialog = CloneProgressPanel(this, lifecycleScope, preferences, onBackground = {
+                cloningHidden = true
+                cloningDialog?.dismiss()
+                cloningDialog = null
+            }, onCancel = CloneService::cancel).also(CloneProgressPanel::show)
         }
-        cloningStage?.text = state.status
+        cloningDialog?.update(state.cloneLabel, state.status, state.cloneProgress)
     }
 
     private fun onAction(command: DashboardAction, item: SavedApk?, app: AppEntry?) {
@@ -250,8 +238,13 @@ class MainActivity : AppCompatActivity() {
             DashboardAction.CLONE -> app?.let(::showCloneDialog)
             DashboardAction.APP_MENU -> app?.let(::appOptions)
             DashboardAction.TOOLS -> tools()
-            DashboardAction.ALERTS -> message("Notificaciones", model.state.value.status.ifBlank { "No hay operaciones recientes." },
-                "Configurar" to { settings.show(DashboardAction.NOTIFICATIONS) })
+            DashboardAction.ALERTS -> {
+                if (model.state.value.cloning) {
+                    cloningHidden = false
+                    renderCloning(model.state.value)
+                } else message("Notificaciones", model.state.value.status.ifBlank { "No hay operaciones recientes." },
+                    "Configurar" to { settings.show(DashboardAction.NOTIFICATIONS) })
+            }
             DashboardAction.MORE -> if (dashboard.page == DashboardPage.CLONES) cloneTools() else tools()
             DashboardAction.HELP -> message("Mis clones", "Crea un clon para instalarlo junto a la app original. Las fichas muestran los APK guardados y cuáles están instalados. Los clones empiezan con sus propios datos.")
             DashboardAction.VOICE -> startVoiceSearch()
@@ -301,8 +294,10 @@ class MainActivity : AppCompatActivity() {
         form.originalName.text = entry.appName
         form.originalIcon.setImageResource(R.drawable.ic_apps)
         lifecycleScope.launch { AppIcons.load(applicationContext, entry.packageName)?.let(form.originalIcon::setImageDrawable) }
-        form.nameInput.setText("${entry.appName} (Clon)")
-        form.suffixInput.setText(model.nextSuffix(entry))
+        val suggestedSuffix = model.nextSuffix(entry)
+        val cloneNumber = suggestedSuffix.removePrefix(".clone").toIntOrNull()
+        form.nameInput.setText(if (cloneNumber == null) "${entry.appName} (Clon)" else "${entry.appName} (Clon $cloneNumber)")
+        form.suffixInput.setText(suggestedSuffix)
         form.adaptCode.isChecked = preferences.adaptCode
         form.suffixInput.addTextChangedListener { form.previewPackage.text = entry.packageName + it.toString() }
         form.previewPackage.text = entry.packageName + form.suffixInput.text.toString()
@@ -333,9 +328,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun duplicate(item: SavedApk) {
-        val apps = model.state.value.apps
-        val original = apps.firstOrNull { it.packageName == item.originalPackage }
-            ?: apps.filter { item.packageName.startsWith(it.packageName + ".") }.maxByOrNull { it.packageName.length }
+        val state = model.state.value
+        val clonePackages = state.apks.filterNot { it.imported }.map { it.packageName }.toSet()
+        val original = sourceForDuplicate(item, state.apps, clonePackages)
         if (original == null) message("Duplicar clon", "Instala la aplicación original para crear otra copia independiente.")
         else showCloneDialog(original)
     }
@@ -663,7 +658,7 @@ class MainActivity : AppCompatActivity() {
     private fun menu(title: String, actions: LinkedHashMap<String, () -> Unit>) =
         choose(title, actions.keys.toList()) { actions.values.elementAt(it)() }
 
-    private fun dialog(title: String) = MaterialAlertDialogBuilder(this).setTitle(title)
+    private fun dialog(title: String) = neonDialog(this, title)
 
     private fun message(title: String, body: String, option: Pair<String, () -> Unit>? = null) {
         val box = dialog(title).setMessage(body).setPositiveButton("Cerrar", null)

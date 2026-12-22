@@ -247,6 +247,50 @@ class LibraryDeviceTest {
         CloneService.acknowledge()
     }
 
+    @Test fun foregroundServiceCreatesFourIndependentClonesInSequence() {
+        val testContext = InstrumentationRegistry.getInstrumentation().context
+        val source = File.createTempFile("multi-clone-", ".apk", context.cacheDir)
+        val library = CloneLibrary(context)
+        val copies = mutableListOf<SavedApk>()
+        try {
+            testContext.assets.open("compat-fixture.apk").use { input -> source.outputStream().use { input.copyTo(it) } }
+            val info = context.packageManager.getPackageArchiveInfo(source.path, 0)!!
+            val entry = AppEntry("Fixture", info.packageName, info.versionName.orEmpty(), true, null,
+                source.path, null, size = source.length())
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                repeat(4) { index ->
+                    val suffix = CloneManager.uniqueSuffix(context, entry.packageName, library.list().map { it.packageName }.toSet())
+                    val expected = entry.packageName + suffix
+                    CloneService.acknowledge()
+                    activity.onActivity { CloneService.start(it, entry, suffix, "Copia de prueba ${index + 1}") }
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 45_000
+                    var operation = CloneService.state.value
+                    while ((operation.busy || operation.completed?.packageName != expected) &&
+                        operation.error == null && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        android.os.SystemClock.sleep(100)
+                        operation = CloneService.state.value
+                        // The screen can acknowledge a successful operation before the test reads it.
+                        if (!operation.busy && library.list().any { it.packageName == expected }) break
+                    }
+                    assertNull(operation.error)
+                    assertFalse("La copia debe terminar antes de pedir la siguiente", operation.busy)
+                    val saved = library.list().first { it.packageName == expected }
+                    copies += saved
+                    assertEquals(entry.packageName, saved.originalPackage)
+                    assertEquals(expected, context.packageManager.getPackageArchiveInfo(library.file(saved).path, 0)?.packageName)
+                }
+            }
+            assertEquals(4, copies.map { it.packageName }.toSet().size)
+        } finally {
+            copies.forEach { item ->
+                if (item.exportUri.startsWith("content:")) context.contentResolver.delete(Uri.parse(item.exportUri), null, null)
+                library.remove(item)
+            }
+            source.delete()
+            CloneService.acknowledge()
+        }
+    }
+
     @Test fun libraryDisplaysTheApkIconInsteadOfClonerBranding() {
         val fixture = File(context.cacheDir, "foreign-icon.apk")
         val module = com.reandroid.apk.ApkModule.loadApkFile(File(context.applicationInfo.sourceDir))

@@ -44,7 +44,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         catch (_: Exception) { /* The completion still offers installation of the saved APK. */ }
                     }
                     mutable.update { it.copy(busy = operation.busy, cloning = operation.busy,
-                        cloneLabel = operation.label, status = operation.stage,
+                        cloneLabel = operation.label, cloneProgress = operation.progress, status = operation.stage,
                         completed = operation.completed, error = operation.error) }
                 }
             }
@@ -64,7 +64,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val size = (listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()).sumOf { File(it).length() }
                         AppEntry(pm.getApplicationLabel(info).toString(), pi.packageName,
                             pi.versionName.orEmpty(), isUserApplication(info.flags), null, info.sourceDir,
-                            info.splitSourceDirs, PackageInfoCompat.getLongVersionCode(pi), pi.lastUpdateTime, size)
+                            info.splitSourceDirs, PackageInfoCompat.getLongVersionCode(pi), pi.lastUpdateTime, size, info.minSdkVersion)
                     }.sortedBy { it.appName.lowercase() }
                 }
                 mutable.update { it.copy(apps = apps, loading = false) }
@@ -195,6 +195,7 @@ data class ScreenState(
     val busy: Boolean = false,
     val cloning: Boolean = false,
     val cloneLabel: String = "",
+    val cloneProgress: CloneProgress? = null,
     val status: String = "",
     val error: String? = null,
     val completed: SavedApk? = null

@@ -11,6 +11,16 @@ import com.apkcloner.app.core.CloneSigner
 import java.io.File
 import java.util.UUID
 
+internal fun firstAvailableCloneSuffix(originalPackage: String, reserved: Set<String>, installed: (String) -> Boolean): String {
+    var number = 1
+    while (true) {
+        val suffix = if (number == 1) ".clone" else ".clone$number"
+        val candidate = originalPackage + suffix
+        if (candidate !in reserved && !installed(candidate)) return suffix
+        number++
+    }
+}
+
 object CloneManager {
     const val OUTPUT_DIR = "APKCloner"
 
@@ -21,15 +31,8 @@ object CloneManager {
         false
     }
 
-    fun uniqueSuffix(context: Context, originalPackage: String, reserved: Set<String>): String {
-        var number = 1
-        var suffix = ".clone"
-        while (isInstalled(context, originalPackage + suffix) || originalPackage + suffix in reserved) {
-            number++
-            suffix = ".clone$number"
-        }
-        return suffix
-    }
+    fun uniqueSuffix(context: Context, originalPackage: String, reserved: Set<String>): String =
+        firstAvailableCloneSuffix(originalPackage, reserved) { isInstalled(context, it) }
 
     fun runClone(context: Context, entry: AppEntry, suffix: String, label: String,
                  adaptCode: Boolean = true, progress: (String) -> Unit): ClonePipeline.Result {

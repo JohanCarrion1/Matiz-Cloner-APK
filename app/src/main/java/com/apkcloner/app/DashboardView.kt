@@ -520,7 +520,7 @@ internal class DashboardView(
     }
 
     private fun choose(title: String, options: Array<String>, current: Int, picked: (Int) -> Unit) {
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(context).setTitle(title)
+        neonDialog(context, title)
             .setSingleChoiceItems(options, current) { dialog, index -> dialog.dismiss(); picked(index) }
             .setNegativeButton("Cancelar", null).show()
     }

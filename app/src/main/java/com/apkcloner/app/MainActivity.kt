@@ -111,8 +111,8 @@ class MainActivity : AppCompatActivity() {
         settings = DashboardSettings(this, preferences) { needsRecreation ->
             if (needsRecreation) recreate() else dashboard.render(model.state.value, refreshSettings = true)
         }
-        window.statusBarColor = NEON_BACKGROUND
-        window.navigationBarColor = NEON_BACKGROUND
+        window.statusBarColor = MATIZ_BACKGROUND
+        window.navigationBarColor = MATIZ_BACKGROUND
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -249,28 +249,14 @@ class MainActivity : AppCompatActivity() {
             DashboardAction.HELP -> message("Mis clones", "Crea un clon para instalarlo junto a la app original. Las fichas muestran los APK guardados y cuáles están instalados. Los clones empiezan con sus propios datos.")
             DashboardAction.VOICE -> startVoiceSearch()
             DashboardAction.CLONE_MENU -> item?.let(::cloneOptions)
-            DashboardAction.DUPLICATE -> chooseClone("Duplicar clon", ::duplicate)
-            DashboardAction.MANAGE -> chooseClone("Administrar clones", ::cloneOptions)
-            DashboardAction.CACHE -> if (!installing && !model.state.value.busy) {
-                confirm("Limpiar caché", "Se borrarán los archivos temporales de APK Cloner.", "Limpiar", model::cleanCache)
-            }
             DashboardAction.CLONE_STORAGE -> showStorage(clonesOnly = true)
             DashboardAction.OPEN_CLONE -> item?.let { openApp(it.packageName) }
             DashboardAction.IMPORT -> openApkPicker(install = false)
-            DashboardAction.INSTALL_FILE -> openApkPicker(install = true)
-            DashboardAction.EXPORT_ALL -> selectApks("Exportar APK", ::export)
-            DashboardAction.UPDATE_ALL -> prepareUpdates()
-            DashboardAction.SHARE_ALL -> selectApks("Compartir APK", ::share)
-            DashboardAction.CLEAN_APKS -> selectApks("Limpiar APK") { selected ->
-                confirm("¿Quitar ${selected.size} APK?", "Se quitarán los archivos de la biblioteca. Las aplicaciones instaladas y las copias en Descargas se conservarán.", "Quitar") { model.removeAll(selected) }
-            }
             DashboardAction.INSTALL -> item?.let(::requestInstall)
-            DashboardAction.SHARE -> item?.let { share(listOf(it)) }
-            DashboardAction.UNINSTALL -> item?.let { uninstall(it.packageName, it.label) }
             DashboardAction.DETAILS -> item?.let(::details)
             DashboardAction.PERMISSIONS -> permissions(item)
             DashboardAction.STORAGE -> if (item == null) showStorage() else showApkStorage(item)
-            DashboardAction.EXPORT -> item?.let { export(listOf(it)) }
+            DashboardAction.APK_LIBRARY_MENU -> apkLibraryOptions()
             DashboardAction.APK_MENU -> item?.let(::apkOptions)
             else -> settings.show(command)
         }
@@ -346,7 +332,7 @@ class MainActivity : AppCompatActivity() {
         options["Información"] = { details(item) }
         options[if (paused) "Reanudar clon" else "Pausar clon"] = {
             if (paused) togglePause(item)
-            else confirm("Pausar clon", "El clon dejará de abrirse desde APK Cloner. Android seguirá administrando su actividad y sus notificaciones.", "Pausar") { togglePause(item) }
+            else confirm("Pausar clon", "El clon dejará de abrirse desde Matiz. Android seguirá administrando su actividad y sus notificaciones.", "Pausar") { togglePause(item) }
         }
         if (installed) options["Desinstalar del dispositivo"] = { uninstall(item.packageName, item.label) }
         else options["Instalar clon"] = { requestInstall(item) }
@@ -366,7 +352,7 @@ class MainActivity : AppCompatActivity() {
             setSingleLine()
             setText(item.label)
         }
-        val box = dialog("Editar nombre").setMessage("El nombre se muestra en la biblioteca de APK Cloner.")
+        val box = dialog("Editar nombre").setMessage("El nombre se muestra en la biblioteca de Matiz.")
             .setView(name).setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create()
         box.setOnShowListener {
             box.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -386,25 +372,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun apkOptions(item: SavedApk) {
         val options = linkedMapOf<String, () -> Unit>()
-        if (CloneManager.isInstalled(this, item.packageName)) options["Abrir aplicación"] = { openApp(item.packageName) }
+        if (CloneManager.isInstalled(this, item.packageName)) {
+            options["Abrir aplicación"] = { openApp(item.packageName) }
+            options["Desinstalar"] = { uninstall(item.packageName, item.label) }
+        }
+        options["Detalles"] = { details(item) }
+        options["Permisos"] = { permissions(item) }
+        options["Almacenamiento"] = { showApkStorage(item) }
+        options["Compartir"] = { share(listOf(item)) }
+        options["Guardar copia en Descargas"] = { export(listOf(item)) }
         options[if (preferences.favorite(item.packageName)) "Quitar de favoritos" else "Añadir a favoritos"] = {
             preferences.toggleFavorite(item.packageName)
             dashboard.render(model.state.value, refreshSettings = true)
         }
-        options["Analizar APK"] = { details(item) }
-        options["Compartir"] = { share(listOf(item)) }
-        options["Guardar copia en Descargas"] = { export(listOf(item)) }
         options["Quitar de Mis APK"] = {
             confirm("¿Quitar ${item.label}?", "Se eliminará el archivo de esta biblioteca. La app instalada y las copias en Descargas se conservarán.", "Quitar") { model.remove(item) }
         }
         menu(item.label, options)
     }
 
+    private fun apkLibraryOptions() = menu("Acciones de Mis APK", linkedMapOf(
+        "Instalar desde archivo" to { openApkPicker(install = true) },
+        "Exportar APK" to { selectApks("Exportar APK", ::export) },
+        "Actualizar todo" to ::prepareUpdates,
+        "Compartir APK" to { selectApks("Compartir APK", ::share) },
+        "Limpiar APK" to {
+            selectApks("Limpiar APK") { selected ->
+                confirm("¿Quitar ${selected.size} APK?", "Se quitarán los archivos de la biblioteca. Las aplicaciones instaladas y las copias en Descargas se conservarán.", "Quitar") { model.removeAll(selected) }
+            }
+        }
+    ))
+
     private fun requestInstall(item: SavedApk) {
         if (model.state.value.busy || installing) return
         if (InstallManager(this).canInstall()) startInstall(item)
         else dialog("Permitir la instalación")
-            .setMessage("Activa «Permitir desde esta fuente» para APK Cloner. Al volver, continuaremos con ${item.label}.")
+            .setMessage("Activa «Permitir desde esta fuente» para Matiz. Al volver, continuaremos con ${item.label}.")
             .setPositiveButton("Abrir ajustes") { _, _ ->
                 model.pendingInstallId = item.id
                 launchOrReport { installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
@@ -443,7 +446,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun uninstall(pkg: String, label: String) {
-        if (pkg == packageName) return message("Desinstalar", "Para quitar APK Cloner, usa los ajustes de Android.")
+        if (pkg == packageName) return message("Desinstalar", "Para quitar Matiz, usa los ajustes de Android.")
         confirm("Desinstalar $label", "Android te pedirá confirmar la desinstalación. El APK guardado seguirá en Mis APK.", "Continuar") {
             openSystem(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
         }
@@ -451,7 +454,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openApp(pkg: String) {
         if (preferences.paused(pkg)) {
-            message("Clon pausado", "Reanúdalo en Mis clones para abrirlo desde APK Cloner.")
+            message("Clon pausado", "Reanúdalo en Mis clones para abrirlo desde Matiz.")
             return
         }
         val launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -570,10 +573,17 @@ class MainActivity : AppCompatActivity() {
         "Diagnóstico de clonación" to { diagnostics() },
         "Copias de seguridad" to { chooseBackup() },
         "Ajustes" to { dashboard.select(DashboardPage.SETTINGS) },
-        "Acerca de APK Cloner" to { settings.show(DashboardAction.ABOUT); Unit }
+        "Acerca de Matiz" to { settings.show(DashboardAction.ABOUT); Unit }
     ))
 
-    private fun cloneTools() = menu("Más opciones", linkedMapOf(
+    private fun cloneTools() = menu("Acciones de Mis clones", linkedMapOf(
+        "Duplicar clon" to { chooseClone("Duplicar clon", ::duplicate) },
+        "Administrar clones" to { chooseClone("Administrar clones", ::cloneOptions) },
+        "Limpiar caché" to {
+            if (!installing && !model.state.value.busy) {
+                confirm("Limpiar caché", "Se borrarán los archivos temporales de Matiz.", "Limpiar", model::cleanCache)
+            }
+        },
         "Actualizar lista" to model::refresh,
         "Configuración de clonación" to { settings.show(DashboardAction.CLONE_SETTINGS); Unit },
         "Diagnóstico de clonación" to { diagnostics() },
@@ -599,7 +609,7 @@ class MainActivity : AppCompatActivity() {
                 }.joinToString("\n\n").ifBlank { "Todavía no hay operaciones registradas." }
             }
             dialog("Diagnóstico de clonación").setMessage(report)
-                .setPositiveButton("Cerrar", null).setNeutralButton("Copiar") { _, _ -> copy("Diagnóstico APK Cloner", report) }.show()
+                .setPositiveButton("Cerrar", null).setNeutralButton("Copiar") { _, _ -> copy("Diagnóstico Matiz", report) }.show()
         }
     }
 
@@ -624,14 +634,14 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 30) {
             val signal = CancellationSignal()
             biometricSignal = signal
-            BiometricPrompt.Builder(this).setTitle("Desbloquear APK Cloner")
+            BiometricPrompt.Builder(this).setTitle("Desbloquear Matiz")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 .build().authenticate(signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finishAuthentication(true)
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finishAuthentication(false)
                 })
         } else {
-            val intent = keyguard.createConfirmDeviceCredentialIntent("Desbloquear APK Cloner", "Usa el PIN del dispositivo.")
+            val intent = keyguard.createConfirmDeviceCredentialIntent("Desbloquear Matiz", "Usa el PIN del dispositivo.")
             if (intent == null) finishAuthentication(false) else confirmCredential.launch(intent)
         }
     }
@@ -658,7 +668,7 @@ class MainActivity : AppCompatActivity() {
     private fun menu(title: String, actions: LinkedHashMap<String, () -> Unit>) =
         choose(title, actions.keys.toList()) { actions.values.elementAt(it)() }
 
-    private fun dialog(title: String) = neonDialog(this, title)
+    private fun dialog(title: String) = matizDialog(this, title)
 
     private fun message(title: String, body: String, option: Pair<String, () -> Unit>? = null) {
         val box = dialog(title).setMessage(body).setPositiveButton("Cerrar", null)

@@ -5,7 +5,7 @@ import sys
 import zipfile
 
 badging = subprocess.check_output([sys.argv[1], 'dump', 'badging', sys.argv[2]], text=True)
-if "application-label:'APK Cloner'" not in badging:
+if "application-label:'Matiz'" not in badging:
     raise SystemExit('Falta el nombre de la aplicación en el APK')
 icons = re.findall(r"application-icon-\d+:'([^']+)'", badging)
 if not icons:

@@ -2,13 +2,13 @@ package com.apkcloner.app
 
 import android.os.SystemClock
 
-enum class ClonePhase(val title: String, val detail: String) {
-    ANALYZE("Analizando APK", "Leyendo estructura y archivos"),
-    PREPARE("Preparando entorno", "Preparando los recursos de la copia"),
-    MODIFY("Aplicando modificaciones", "Guardando el paquete y nombre del clon"),
-    ADAPT("Adaptando compatibilidad", "Preparando las referencias internas"),
-    SIGN("Firmando APK", "Comprobando el APK generado"),
-    SAVE("Guardando en Mis APK", "Registrando el APK en la biblioteca")
+enum class ClonePhase(val title: String) {
+    ANALYZE("Analizando APK"),
+    PREPARE("Preparando entorno"),
+    MODIFY("Aplicando modificaciones"),
+    ADAPT("Adaptando compatibilidad"),
+    SIGN("Firmando APK"),
+    SAVE("Guardando en Mis APK")
 }
 
 data class CloneProgress(

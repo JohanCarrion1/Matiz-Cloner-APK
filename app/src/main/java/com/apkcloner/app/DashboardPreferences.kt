@@ -13,6 +13,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class DashboardPreferences(context: Context) {
+    internal companion object {
+        val accents = listOf("Cobre", "Arena", "Arcilla")
+    }
+
     private val settings = context.getSharedPreferences("dashboard", Context.MODE_PRIVATE)
 
     var profile: String
@@ -25,7 +29,7 @@ class DashboardPreferences(context: Context) {
         get() = settings.getBoolean("highContrast", false)
         set(value) { settings.edit().putBoolean("highContrast", value).apply() }
     var colors: String
-        get() = settings.getString("colors", "Cian neón").orEmpty()
+        get() = settings.getString("colors", null)?.takeIf { it in accents } ?: accents.first()
         set(value) { settings.edit().putString("colors", value).apply() }
     var locale: String
         get() = settings.getString("locale", "Español (Perú)").orEmpty()
@@ -70,7 +74,7 @@ class DashboardPreferences(context: Context) {
             .putString("profile", data.optString("profile").take(60))
             .putBoolean("largeText", data.optBoolean("largeText"))
             .putBoolean("highContrast", data.optBoolean("highContrast"))
-            .putString("colors", data.optString("colors", "Cian neón"))
+            .putString("colors", data.optString("colors", accents.first()))
             .putString("locale", data.optString("locale", "Español (Perú)"))
             .putBoolean("notifications", data.optBoolean("notifications", true))
             .putBoolean("adaptCode", data.optBoolean("adaptCode", true))
@@ -114,7 +118,7 @@ class DashboardBackup(
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("No se pudo abrir la copia")
             ZipInputStream(input).use { zip ->
-                require(zip.nextEntry?.name == "backup.json") { "Selecciona una copia creada por APK Cloner" }
+                require(zip.nextEntry?.name == "backup.json") { "Selecciona una copia creada por Matiz" }
                 val manifestFile = File(directory, "backup.json")
                 manifestFile.outputStream().use { copyBounded(zip, it, 2L * 1024 * 1024) }
                 val manifest = JSONObject(manifestFile.readText())

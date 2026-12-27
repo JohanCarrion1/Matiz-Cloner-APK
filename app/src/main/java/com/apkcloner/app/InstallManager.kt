@@ -42,7 +42,7 @@ class InstallManager(private val context: Context) {
             for (authority in provider.authority.orEmpty().split(';').filter { it.isNotBlank() }) {
                 val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
                 check(owner == null || owner == packageName) {
-                    "Este APK comparte el proveedor $authority con $owner. Vuelve a crear el clon con APK Cloner ${BuildConfig.VERSION_NAME} para asignarle identificadores propios."
+                    "Este APK comparte el proveedor $authority con $owner. Vuelve a crear el clon con Matiz ${BuildConfig.VERSION_NAME} para asignarle identificadores propios."
                 }
             }
         }

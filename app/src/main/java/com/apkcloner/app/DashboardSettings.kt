@@ -31,7 +31,7 @@ internal class DashboardSettings(
         return true
     }
 
-    private fun dialog(title: String) = neonDialog(activity, title)
+    private fun dialog(title: String) = matizDialog(activity, title)
 
     private fun editProfile() {
         val input = EditText(activity).apply {
@@ -48,8 +48,8 @@ internal class DashboardSettings(
     }
 
     private fun appearance() {
-        val colors = arrayOf("Cian neón", "Azul profundo", "Turquesa")
-        dialog("Apariencia · tema oscuro").setSingleChoiceItems(colors, colors.indexOf(preferences.colors)) { box, index ->
+        val colors = DashboardPreferences.accents.toTypedArray()
+        dialog("Color de acento").setSingleChoiceItems(colors, colors.indexOf(preferences.colors)) { box, index ->
             preferences.colors = colors[index]
             box.dismiss()
             changed(true)
@@ -85,7 +85,7 @@ internal class DashboardSettings(
     }
 
     private fun privacy() {
-        dialog("Privacidad").setMessage("APK Cloner guarda la biblioteca, el perfil y la configuración en este dispositivo. Los archivos salen de la aplicación al exportarlos, compartirlos o crear una copia. Puedes borrar un APK desde Mis APK o el perfil con Cerrar sesión.")
+        dialog("Privacidad").setMessage("Matiz guarda la biblioteca, el perfil y la configuración en este dispositivo. Los archivos salen de la aplicación al exportarlos, compartirlos o crear una copia. Puedes borrar un APK desde Mis APK o el perfil con Cerrar sesión.")
             .setPositiveButton("Aceptar", null)
             .setNeutralButton("Administrar almacenamiento") { _, _ -> activity.showStorage() }.show()
     }
@@ -93,7 +93,7 @@ internal class DashboardSettings(
     private fun security() {
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
         dialog("Seguridad").setMessage(
-            if (preferences.lock) "El bloqueo de APK Cloner está activado. Android verifica tu biometría o el PIN del dispositivo."
+            if (preferences.lock) "El bloqueo de Matiz está activado. Android verifica tu biometría o el PIN del dispositivo."
             else "Protege el acceso con la biometría o el PIN configurado en Android."
         ).setPositiveButton(if (preferences.lock) "Desactivar bloqueo" else "Activar bloqueo") { _, _ ->
             if (preferences.lock) {
@@ -117,7 +117,7 @@ internal class DashboardSettings(
     }
 
     private fun about() {
-        dialog("APK Cloner · v${BuildConfig.VERSION_NAME}")
+        dialog("Matiz · v${BuildConfig.VERSION_NAME}")
             .setMessage("Espacio personal para crear y administrar clones y archivos APK.\n\n${SigningIdentity.describe(activity)}")
             .setPositiveButton("Cerrar", null)
             .setNeutralButton("Ayuda y novedades") { _, _ ->

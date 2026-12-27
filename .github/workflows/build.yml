@@ -94,14 +94,14 @@ jobs:
           python3 scripts/verify_signature.py "$ANDROID_HOME/build-tools/34.0.0/apksigner" "$ANDROID_HOME/build-tools/34.0.0/aapt" app/build/outputs/apk/release/app-release.apk "$APP_VERSION"
           python3 scripts/verify_apk_icon.py "$ANDROID_HOME/build-tools/34.0.0/aapt" app/build/outputs/apk/release/app-release.apk
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/APKCloner-v${APP_VERSION}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Matiz-v${APP_VERSION}.apk"
       - name: Descargar APK
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.draft_download) }}
         id: apk
         uses: actions/upload-artifact@v5
         with:
-          name: APKCloner-v${{ steps.version.outputs.name }}
-          path: dist/APKCloner-v${{ steps.version.outputs.name }}.apk
+          name: Matiz-v${{ steps.version.outputs.name }}
+          path: dist/Matiz-v${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 90
@@ -112,10 +112,10 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.name }}
         run: |
           {
-            echo "## APK Cloner $APP_VERSION"
+            echo "## Matiz $APP_VERSION"
             echo "[Descargar APK]($APK_URL)"
             echo ''
-            echo "GitHub entrega los artefactos de Actions en ZIP. Descomprímelo e instala APKCloner-v${APP_VERSION}.apk. Contiene únicamente el APK firmado."
+            echo "GitHub entrega los artefactos de Actions en ZIP. Descomprímelo e instala Matiz-v${APP_VERSION}.apk. Contiene únicamente el APK firmado."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Adjuntar APK a un borrador de release
         if: github.event_name == 'workflow_dispatch' && inputs.draft_download
@@ -124,8 +124,8 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.name }}
         run: |
           RELEASE_URL=$(gh release create "apk-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            "dist/APKCloner-v${APP_VERSION}.apk" --draft --target "$GITHUB_SHA" \
-            --title "APK Cloner ${APP_VERSION} · Build ${GITHUB_RUN_NUMBER}" \
+            "dist/Matiz-v${APP_VERSION}.apk" --draft --target "$GITHUB_SHA" \
+            --title "Matiz ${APP_VERSION} · Build ${GITHUB_RUN_NUMBER}" \
             --notes "APK firmado y verificado en la ejecución ${GITHUB_RUN_ID} de GitHub Actions.")
           echo "[Descargar el APK firmado desde el borrador]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
       - name: Versión privada opcional
@@ -136,5 +136,5 @@ jobs:
         run: |
           gh release list --limit 100 --json tagName > /tmp/releases.json
           python3 scripts/check_version.py "$APP_VERSION" /tmp/releases.json
-          gh release create "v${APP_VERSION}" "dist/APKCloner-v${APP_VERSION}.apk" \
-            --target "$GITHUB_SHA" --title "APK Cloner ${APP_VERSION}" --notes-file RELEASE_NOTES.md
+          gh release create "v${APP_VERSION}" "dist/Matiz-v${APP_VERSION}.apk" \
+            --target "$GITHUB_SHA" --title "Matiz ${APP_VERSION}" --notes-file RELEASE_NOTES.md

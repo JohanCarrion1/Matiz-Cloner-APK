@@ -50,7 +50,7 @@ class CloneSigner(
                 .setLibraryPageAlignmentBytes(16384)
                 .setInputApk(input)
                 .setOutputApk(output)
-                .setCreatedBy("APK Cloner")
+                .setCreatedBy("Matiz")
                 .build()
                 .sign()
         } catch (e: Exception) {

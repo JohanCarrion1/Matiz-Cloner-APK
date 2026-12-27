@@ -3,12 +3,8 @@ package com.apkcloner.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -19,9 +15,12 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
-internal const val NEON_BACKGROUND = 0xff020d19.toInt()
-internal const val NEON_INK = 0xfff4faff.toInt()
-internal const val NEON_MUTED = 0xffb2c8de.toInt()
+internal const val MATIZ_BACKGROUND = 0xff1b1511.toInt()
+internal const val MATIZ_SURFACE = 0xff28201a.toInt()
+internal const val MATIZ_SOFT = 0xff362a21.toInt()
+internal const val MATIZ_OUTLINE = 0xff503c2f.toInt()
+internal const val MATIZ_INK = 0xfff7eee3.toInt()
+internal const val MATIZ_MUTED = 0xffc8b6a5.toInt()
 
 internal enum class Glyph {
     APPS, COPY, DOWNLOAD, UPLOAD, SETTINGS, SEARCH, BELL, MORE, ADD, TOOLS, LIST,
@@ -30,14 +29,16 @@ internal enum class Glyph {
     ACCESS, EXIT, FOLDER, ANDROID, SLIDERS, MIC, CLOUD, CLOSE
 }
 
-internal class NeonUi(private val context: Context, preferences: DashboardPreferences) {
+internal class MatizUi(private val context: Context, preferences: DashboardPreferences) {
     val accent = when (preferences.colors) {
-        "Azul profundo" -> 0xff448fff.toInt()
-        "Turquesa" -> 0xff42f4e3.toInt()
-        else -> 0xff18caff.toInt()
+        "Arena" -> 0xffeccc9e.toInt()
+        "Arcilla" -> 0xffeca27f.toInt()
+        else -> 0xffe6ad79.toInt()
     }
+    val onAccent = 0xff28180e.toInt()
+    val activeSurface = 0xff4a3425.toInt()
     private val scale = if (preferences.largeText) 1.13f else 1f
-    private val muted = if (preferences.highContrast) Color.WHITE else NEON_MUTED
+    private val muted = if (preferences.highContrast) Color.WHITE else MATIZ_MUTED
 
     fun dp(size: Int) = (size * context.resources.displayMetrics.density + .5f).toInt()
 
@@ -49,32 +50,31 @@ internal class NeonUi(private val context: Context, preferences: DashboardPrefer
             text = value
             textSize = size * scale
             includeFontPadding = false
-            setTextColor(if (secondary) muted else NEON_INK)
+            setTextColor(if (secondary) muted else MATIZ_INK)
             if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
 
-    fun icon(glyph: Glyph, size: Int, tint: Int = 0xffa8dcfb.toInt()): View =
+    fun icon(glyph: Glyph, size: Int, tint: Int = MATIZ_MUTED): View =
         GlyphView(context, glyph, tint).apply { layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }
 
-    fun panel(radius: Int = 14, active: Boolean = false, alert: Boolean = false) = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        when {
-            alert -> intArrayOf(0xff341927.toInt(), 0xff11192a.toInt(), 0xff361f22.toInt())
-            active -> intArrayOf(0xff027be6.toInt(), 0xff064c9d.toInt(), 0xff0da1df.toInt())
-            else -> intArrayOf(0xff0d2b48.toInt(), 0xff051725.toInt(), 0xff071321.toInt())
-        }
-    ).apply {
+    fun panel(radius: Int = 12, active: Boolean = false, alert: Boolean = false,
+              color: Int = MATIZ_SURFACE) = GradientDrawable().apply {
         cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), when {
-            alert -> 0xffff6e72.toInt()
+        setColor(when {
+            alert -> 0xff38221c.toInt()
             active -> accent
-            else -> 0xff276895.toInt()
+            else -> color
         })
+    }
+
+    fun divider() = View(context).apply {
+        setBackgroundColor(MATIZ_OUTLINE)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
     }
 
     fun click(view: View, action: () -> Unit) {
         view.isFocusable = true
-        view.foreground = RippleDrawable(ColorStateList.valueOf(0x38a3e7ff), null, null)
+        view.foreground = RippleDrawable(ColorStateList.valueOf(0x26f5d7b8), null, null)
         view.setOnClickListener { action() }
     }
 
@@ -86,15 +86,16 @@ internal class NeonUi(private val context: Context, preferences: DashboardPrefer
             setPadding(dp(if (vertical) 3 else 8), dp(4), dp(if (vertical) 3 else 8), dp(4))
             background = panel(if (vertical) 13 else 16, active, alert)
             val iconSize = if (vertical) 23 else 17
-            addView(icon(glyph, iconSize, if (active) Color.WHITE else if (alert) 0xffff9399.toInt() else 0xffade3ff.toInt()).apply {
+            addView(icon(glyph, iconSize, if (active) onAccent else if (alert) 0xffffac9a.toInt() else MATIZ_MUTED).apply {
                 val params = layoutParams as LinearLayout.LayoutParams
                 if (label.isNotBlank()) {
                     if (vertical) params.bottomMargin = dp(4) else params.marginEnd = dp(5)
                 }
                 layoutParams = params
             })
-            if (label.isNotBlank()) addView(text(label, if (vertical) 11 else 11, active || vertical).apply {
+            if (label.isNotBlank()) addView(text(label, 12, active || vertical).apply {
                 gravity = Gravity.CENTER
+                if (active) setTextColor(onAccent)
                 maxLines = if (vertical) 2 else 1
                 ellipsize = TextUtils.TruncateAt.END
             })
@@ -106,8 +107,8 @@ internal class NeonUi(private val context: Context, preferences: DashboardPrefer
     fun iconButton(glyph: Glyph, description: String, action: () -> Unit) = row().apply {
         gravity = Gravity.CENTER
         contentDescription = description
-        layoutParams = LinearLayout.LayoutParams(dp(37), dp(42))
-        addView(icon(glyph, 23))
+        layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
+        addView(icon(glyph, 21))
         click(this, action)
     }
 }
@@ -191,56 +192,6 @@ private class GlyphView(context: Context, private val glyph: Glyph, color: Int) 
                 line(9f, 3f, 9f, 1.5f, 15f, 1.5f, 15f, 4f, 18f, 6f, 20f, 5f, 23f, 10f, 21f, 12f, 21f, 14f, 23f, 16f, 20f, 21f, 17f, 19f, 15f, 21f, 15f, 23f, 9f, 23f, 9f, 21f, 6f, 19f, 4f, 21f, 1f, 16f, 3f, 14f, 3f, 10f, 1f, 9f, 4f, 5f, 6f, 6f, 9f, 3f)
             }
         }
-        canvas.restore()
-    }
-}
-
-internal class NeonBackdrop(context: Context, private val accent: Int, private val mirrored: Boolean = false) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val facet = Path()
-    private val edge = Path()
-    private var glow: Shader? = null
-    private var sheen: Shader? = null
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (w == 0 || h == 0) return
-        glow = RadialGradient(w * .73f, h * .19f, w * .48f,
-            intArrayOf(0x992074f7.toInt(), 0x332474d2, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-        sheen = LinearGradient(0f, 0f, w * .73f, h * .83f,
-            intArrayOf(Color.TRANSPARENT, 0x553475ff, 0x00207cff), null, Shader.TileMode.CLAMP)
-        facet.reset()
-        facet.moveTo(w * .52f, 0f)
-        facet.lineTo(w * .75f, 0f)
-        facet.lineTo(w * .64f, h * .58f)
-        facet.lineTo(w * .39f, h * .58f)
-        facet.close()
-        edge.reset()
-        edge.moveTo(w * .75f, 0f)
-        edge.lineTo(w * .64f, h * .58f)
-        edge.lineTo(w * .39f, h * .58f)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w == 0f || h == 0f) return
-        canvas.save()
-        if (mirrored) {
-            canvas.translate(w, 0f)
-            canvas.scale(-1f, 1f)
-        }
-        paint.style = Paint.Style.FILL
-        paint.shader = glow
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.shader = sheen
-        canvas.drawPath(facet, paint)
-        paint.shader = null
-        paint.color = accent
-        paint.alpha = 165
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = resources.displayMetrics.density
-        canvas.drawPath(edge, paint)
-        paint.alpha = 255
         canvas.restore()
     }
 }

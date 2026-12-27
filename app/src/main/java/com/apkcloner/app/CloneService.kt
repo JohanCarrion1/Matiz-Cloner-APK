@@ -60,7 +60,7 @@ class CloneService : Service() {
             size = intent.getLongExtra("size", 0L), minSdk = intent.getIntExtra("minSdk", 0))
         val suffix = intent.getStringExtra("suffix").orEmpty()
         val adaptCode = intent.getBooleanExtra("adaptCode", true)
-        val details = "APK Cloner ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE}\nApp: ${entry.packageName}\nNombre: $label"
+        val details = "Matiz ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE}\nApp: ${entry.packageName}\nNombre: $label"
         val progress = CloneProgress(entry.packageName, entry.versionName, entry.size, entry.minSdk, adaptCode)
         mutable.value = Operation(true, label, progress.stage, progress = progress)
 
@@ -141,7 +141,7 @@ class CloneService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_clone)
-            .setContentTitle(if (active) "Clonando app" else "APK Cloner")
+            .setContentTitle(if (active) "Clonando app" else "Matiz")
             .setContentText(message).setContentIntent(open).setOngoing(active)
             .setOnlyAlertOnce(true).apply { if (active) setProgress(0, 0, true) else setAutoCancel(true) }.build()
     }

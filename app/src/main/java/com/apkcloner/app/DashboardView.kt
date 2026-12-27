@@ -1,19 +1,16 @@
 package com.apkcloner.app
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.text.InputType
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -37,9 +34,8 @@ internal enum class DashboardPage(val label: String, val icon: Glyph) {
 }
 
 internal enum class DashboardAction {
-    CREATE, TOOLS, ALERTS, MORE, HELP, VOICE, APP_MENU, CLONE, CLONE_MENU, DUPLICATE, MANAGE,
-    CACHE, CLONE_STORAGE, CLONE_SETTINGS, OPEN_CLONE, IMPORT, EXPORT_ALL, INSTALL_FILE, UPDATE_ALL,
-    SHARE_ALL, CLEAN_APKS, INSTALL, SHARE, UNINSTALL, DETAILS, PERMISSIONS, STORAGE, EXPORT, APK_MENU,
+    CREATE, TOOLS, ALERTS, MORE, HELP, VOICE, APP_MENU, CLONE, CLONE_MENU,
+    CLONE_STORAGE, CLONE_SETTINGS, OPEN_CLONE, IMPORT, INSTALL, DETAILS, PERMISSIONS, STORAGE, APK_MENU, APK_LIBRARY_MENU,
     PROFILE, APPEARANCE, NOTIFICATIONS, LANGUAGE, ACCESSIBILITY, PRIVACY, SECURITY, BACKUP, ABOUT, SIGN_OUT
 }
 
@@ -50,8 +46,8 @@ internal class DashboardView(
     private val library: CloneLibrary,
     private val action: (DashboardAction, SavedApk?, AppEntry?) -> Unit
 ) : LinearLayout(context) {
-    private val ui = NeonUi(context, preferences)
-    private val top = FrameLayout(context)
+    private val ui = MatizUi(context, preferences)
+    private val top = ui.row()
     private val nav = ui.row()
     private val status = ui.text("", 11, secondary = true)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -61,7 +57,7 @@ internal class DashboardView(
     private val recycler = RecyclerView(context).apply {
         id = R.id.recycler
         clipToPadding = false
-        setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(6))
+        setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12))
         itemAnimator = null
     }
     private val rows = DashboardAdapter()
@@ -84,7 +80,7 @@ internal class DashboardView(
     private val self by lazy {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val app = info.applicationInfo
-        AppEntry("APK Cloner", info.packageName, info.versionName.orEmpty(), true, null,
+        AppEntry("Matiz", info.packageName, info.versionName.orEmpty(), true, null,
             app.sourceDir, app.splitSourceDirs, PackageInfoCompat.getLongVersionCode(info), info.lastUpdateTime)
     }
     private var search: EditText? = null
@@ -93,8 +89,8 @@ internal class DashboardView(
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(NEON_BACKGROUND)
-        addView(top, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(53)))
+        setBackgroundColor(MATIZ_BACKGROUND)
+        addView(top, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(60)))
         addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(2)))
         addView(recycler, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(status.apply {
@@ -103,9 +99,8 @@ internal class DashboardView(
             ellipsize = TextUtils.TruncateAt.END
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(nav, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(62)).apply {
-            marginStart = ui.dp(8); marginEnd = ui.dp(8); bottomMargin = ui.dp(5)
-        })
+        addView(ui.divider())
+        addView(nav, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(62)))
         recycler.layoutManager = gridManager
         recycler.adapter = rows
         rebuild()
@@ -184,55 +179,39 @@ internal class DashboardView(
 
     private fun rebuild() {
         top.removeAllViews()
-        top.addView(NeonBackdrop(context, ui.accent, page == DashboardPage.SETTINGS),
-            FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        top.addView(ui.row().apply {
-            setPadding(ui.dp(9), 0, ui.dp(6), 0)
-            if (page == DashboardPage.CLONES || page == DashboardPage.SETTINGS) {
-                addView(ui.iconButton(Glyph.BACK, "Volver a Aplicaciones") { select(DashboardPage.APPS) })
+        top.setPadding(ui.dp(16), 0, ui.dp(8), 0)
+        top.addView(ImageView(context).apply {
+            setImageResource(R.drawable.dashboard_brand)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LayoutParams(ui.dp(32), ui.dp(32)).apply { marginEnd = ui.dp(9) })
+        val title = if (page == DashboardPage.APPS) context.getString(R.string.app_name) else page.label
+        top.addView(ui.text(title, 23, bold = true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        when (page) {
+            DashboardPage.APPS -> {
+                top.addView(ui.iconButton(Glyph.BELL, "Notificaciones") { perform(DashboardAction.ALERTS) })
+                top.addView(ui.iconButton(Glyph.MORE, "Herramientas") { perform(DashboardAction.TOOLS) })
             }
-            if (page != DashboardPage.SETTINGS) addView(ImageView(context).apply {
-                setImageResource(if (page == DashboardPage.CLONES) R.drawable.dashboard_clones else R.drawable.dashboard_brand)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LayoutParams(ui.dp(42), ui.dp(42)).apply { marginEnd = ui.dp(5) }
-            })
-            val title = when (page) {
-                DashboardPage.APPS, DashboardPage.APK -> brand("APK Cloner", "Cloner")
-                DashboardPage.CLONES -> brand("Mis clones", "clones")
-                DashboardPage.SETTINGS -> "Ajustes"
-            }
-            val subtitle = when (page) {
-                DashboardPage.CLONES -> "Gestiona tus aplicaciones clonadas"
-                DashboardPage.SETTINGS -> "Configura y personaliza la aplicación"
-                else -> "ESPACIO PERSONAL"
-            }
-            addView(ui.column().apply {
-                addView(ui.text(title, 23, bold = true))
-                addView(ui.text(subtitle, 10, secondary = true).apply { maxLines = 1 })
-            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            if (page == DashboardPage.SETTINGS) {
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.dashboard_brand)
-                    layoutParams = LayoutParams(ui.dp(26), ui.dp(26))
-                })
-                addView(ui.text(brand("APK Cloner", "Cloner"), 12, bold = true))
-            } else if (page == DashboardPage.CLONES) {
-                addView(ui.iconButton(Glyph.INFO, "Ayuda de Mis clones") { perform(DashboardAction.HELP) })
-                addView(ui.iconButton(Glyph.MORE, "Más opciones") { perform(DashboardAction.MORE) })
-            } else {
-                addView(ui.iconButton(Glyph.SEARCH, "Buscar") { focusSearch() })
-                addView(ui.iconButton(Glyph.BELL, "Notificaciones") { perform(DashboardAction.ALERTS) })
-                addView(ui.iconButton(Glyph.MORE, "Más opciones") { perform(DashboardAction.MORE) })
-            }
-        }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            DashboardPage.CLONES -> top.addView(ui.iconButton(Glyph.INFO, "Ayuda de Mis clones") { perform(DashboardAction.HELP) })
+            else -> Unit
+        }
         nav.removeAllViews()
-        nav.visibility = if (page == DashboardPage.SETTINGS) GONE else VISIBLE
-        nav.background = ui.panel(23)
-        nav.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
+        nav.setBackgroundColor(MATIZ_SURFACE)
         DashboardPage.entries.forEach { tab ->
-            nav.addView(ui.button(tab.label, tab.icon, active = tab == page, vertical = true) { select(tab) }.apply {
-                if (tab != page) background = null
-                isSelected = page == tab
+            val selected = page == tab
+            nav.addView(ui.column().apply {
+                gravity = Gravity.CENTER
+                addView(ui.row().apply {
+                    gravity = Gravity.CENTER
+                    if (selected) background = ui.panel(16, color = ui.activeSurface)
+                    addView(ui.icon(tab.icon, 20, if (selected) ui.accent else MATIZ_MUTED))
+                }, LayoutParams(ui.dp(46), ui.dp(29)))
+                addView(ui.text(tab.label, 11, bold = selected, secondary = !selected).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    if (selected) setTextColor(ui.accent)
+                }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(3) })
+                isSelected = selected
+                ui.click(this) { select(tab) }
             }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
         header = ui.column()
@@ -248,99 +227,68 @@ internal class DashboardView(
     }
 
     private fun applicationsHeader() {
-        hero("Una app. Más posibilidades.", "Tus clones, con nombre propio.",
-            listOf(Metric(Glyph.APPS, state.apps.count { showSystem || it.isUserApp }.toString(), "Aplicaciones"),
-                Metric(Glyph.BOX, state.apks.size.toString(), "APK guardados")))
-        shortcuts(
-            Shortcut("Clonar app", Glyph.ADD, DashboardAction.CREATE),
-            Shortcut("Mis clones", Glyph.COPY) { select(DashboardPage.CLONES) },
-            Shortcut("Mis APK", Glyph.DOWNLOAD) { select(DashboardPage.APK) },
-            Shortcut("Herramientas", Glyph.TOOLS, DashboardAction.TOOLS)
-        )
+        val count = state.apps.count { showSystem || it.isUserApp }
         header.addView(ui.row().apply {
-            addView(titleBlock("Tus aplicaciones", "Elige una app. Dale su propio espacio."),
-                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(viewToggle())
-        }, block(10))
-        searchBox("Buscar una aplicación...")
-        val count = if (showSystem || filters[page.ordinal] == 2) state.apps.size else state.apps.count { it.isUserApp }
-        chips(listOf("Todas ($count)" to Glyph.APPS, "Clonables" to Glyph.COPY,
-            "Sistema" to Glyph.ANDROID, "Recientes" to Glyph.CLOCK))
-        header.addView(ui.row().apply {
-            addView(sortButton())
-            addView(View(context), LayoutParams(0, 1, 1f))
-            addView(SwitchCompat(context).apply {
-                text = "Mostrar apps del sistema"
-                textSize = 10f
-                setTextColor(NEON_MUTED)
-                switchPadding = ui.dp(4)
-                isChecked = showSystem
-                setOnCheckedChangeListener { _, checked -> showSystem = checked; rebuild() }
+            addView(ui.column().apply {
+                addView(ui.text("Tus aplicaciones", 20, bold = true))
+                addView(ui.text("$count aplicaciones", 12, secondary = true), block(4))
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(ui.button("Crear clon", Glyph.ADD, active = true, available = !state.busy) {
+                perform(DashboardAction.CREATE)
             })
-        }, block(3))
+        }, block(4))
+        searchBox("Buscar aplicación")
+        filtersRow(arrayOf("Todas", "Clonables", "Sistema", "Recientes"))
+        header.addView(SwitchCompat(context).apply {
+            text = "Mostrar apps del sistema"
+            textSize = 12f
+            setTextColor(MATIZ_MUTED)
+            minimumHeight = ui.dp(40)
+            switchPadding = ui.dp(8)
+            isChecked = showSystem
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(states, intArrayOf(ui.accent, MATIZ_MUTED))
+            trackTintList = ColorStateList(states, intArrayOf(ui.activeSurface, MATIZ_OUTLINE))
+            setOnCheckedChangeListener { _, checked -> showSystem = checked; rebuild() }
+        }, block(1))
     }
 
     private fun clonesHeader() {
         val clones = state.apks.filterNot { it.imported }
-        hero("Tus aplicaciones clonadas", "Crea, administra y personaliza todos tus clones.",
-            listOf(Metric(Glyph.COPY, clones.count { installed(it) != null && !preferences.paused(it.packageName) }.toString(), "Clones activos"),
-                Metric(Glyph.PAUSE, clones.count { preferences.paused(it.packageName) }.toString(), "Pausados"),
-                Metric(Glyph.DISK, bytes(clones.sumOf { it.size }), "Uso total")), R.drawable.dashboard_clones)
-        shortcuts(
-            Shortcut("Crear clon", Glyph.ADD, DashboardAction.CREATE, true),
-            Shortcut("Duplicar", Glyph.COPY, DashboardAction.DUPLICATE),
-            Shortcut("Administrar", Glyph.SLIDERS, DashboardAction.MANAGE),
-            Shortcut("Limpiar caché", Glyph.BROOM, DashboardAction.CACHE),
-            Shortcut("Más opciones", Glyph.APPS, DashboardAction.MORE)
-        )
-        searchBox("Buscar en mis clones...", voice = true)
-        chips(listOf("Todos (${clones.size})" to Glyph.APPS,
-            "Activos (${clones.count { installed(it) != null && !preferences.paused(it.packageName) }})" to Glyph.PLAY,
-            "Pausados (${clones.count { preferences.paused(it.packageName) }})" to Glyph.PAUSE,
-            "Con problemas (${clones.count(::hasProblem)})" to Glyph.WARNING))
-        header.addView(ui.row().apply {
-            addView(sortButton())
-            addView(View(context), LayoutParams(0, 1, 1f))
-            addView(viewToggle())
-        }, block(3))
+        val active = clones.count { installed(it) != null && !preferences.paused(it.packageName) }
+        val summary = "${clones.size} en la biblioteca · $active activos"
+        header.addView(ui.text(summary, 13, secondary = true), block(4))
+        libraryActions("Crear clon", Glyph.ADD, DashboardAction.CREATE, DashboardAction.MORE)
+        searchBox("Buscar en mis clones", voice = true)
+        filtersRow(arrayOf("Todos", "Activos", "Pausados", "Con problemas"))
     }
 
     private fun apkHeader() {
+        val updateCount = updates().size
+        val summary = buildList {
+            add("${state.apks.size} guardados")
+            add(bytes(state.apks.sumOf { it.size }))
+            if (updateCount > 0) add("$updateCount para actualizar")
+        }.joinToString(" · ")
+        header.addView(ui.text(summary, 13, secondary = true), block(4))
+        libraryActions("Importar APK", Glyph.DOWNLOAD, DashboardAction.IMPORT, DashboardAction.APK_LIBRARY_MENU)
+        searchBox("Buscar por nombre, paquete o versión")
+        filtersRow(arrayOf("Todos", "Instalados", "Disponibles", "Actualizaciones", "Favoritos"), showOrigin = true)
+    }
+
+    private fun libraryActions(primary: String, icon: Glyph, command: DashboardAction, more: DashboardAction) {
         header.addView(ui.row().apply {
-            addView(ImageView(context).apply { setImageResource(R.drawable.dashboard_apk) }, LayoutParams(ui.dp(67), ui.dp(57)))
-            addView(titleBlock("Mis APK", "Gestiona, instala, comparte y respalda tus archivos APK."), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ui.dp(13) })
-        }, block(4))
-        header.addView(metrics(listOf(Metric(Glyph.BOX, state.apks.size.toString(), "APK guardados"),
-            Metric(Glyph.ANDROID, state.apps.size.toString(), "Apps instaladas"),
-            Metric(Glyph.REFRESH, updates().size.toString(), "Actualizaciones"),
-            Metric(Glyph.DISK, bytes(state.apks.sumOf { it.size }), "Uso en APK")), individual = true), block(9))
-        shortcuts(
-            Shortcut("Importar APK", Glyph.DOWNLOAD, DashboardAction.IMPORT),
-            Shortcut("Exportar APK", Glyph.UPLOAD, DashboardAction.EXPORT_ALL),
-            Shortcut("Instalar APK", Glyph.ANDROID, DashboardAction.INSTALL_FILE),
-            Shortcut("Actualizar todo", Glyph.REFRESH, DashboardAction.UPDATE_ALL),
-            Shortcut("Compartir", Glyph.SHARE, DashboardAction.SHARE_ALL),
-            Shortcut("Limpiar APK", Glyph.TRASH, DashboardAction.CLEAN_APKS)
-        )
-        searchBox("Buscar APK (nombre, paquete o versión)...", display = true)
-        chips(listOf("Todos (${state.apks.size})" to Glyph.APPS, "Instalados" to Glyph.ANDROID,
-            "Disponibles" to Glyph.DOWNLOAD, "Actualizaciones" to Glyph.REFRESH, "Favoritos" to Glyph.STAR))
-        header.addView(ui.row().apply {
-            addView(sortButton())
-            addView(View(context), LayoutParams(0, 1, 1f))
-            addView(ui.text("Filtrar: ", 10, secondary = true))
-            val options = arrayOf("Todos", "Clones", "Importados")
-            addView(ui.button(options[apkType], Glyph.FILTER) {
-                choose("Filtrar APK", options, apkType) { apkType = it; rebuild() }
-            })
-        }, block(3))
+            addView(ui.button(primary, icon, active = true, available = !state.busy) { perform(command) })
+            addView(ui.button("Acciones", Glyph.MORE, available = !state.busy) { perform(more) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(8) })
+        }, block(8))
     }
 
     private fun settingsHeader() {
         header.addView(setting("Mi perfil", preferences.profile.ifBlank { "Gestiona tu cuenta y datos" },
             Glyph.PERSON, DashboardAction.PROFILE, profile = true), block(4))
         group("General")
-        settingRow("Apariencia", "Tema, color, modo oscuro y estilo", Glyph.PAINT, DashboardAction.APPEARANCE)
+        settingRow("Apariencia", "Color de acento", Glyph.PAINT, DashboardAction.APPEARANCE)
         settingRow("Notificaciones", "Alertas, sonidos y comportamiento", Glyph.BELL, DashboardAction.NOTIFICATIONS)
         settingRow("Idioma", "", Glyph.GLOBE, DashboardAction.LANGUAGE, preferences.locale)
         settingRow("Accesibilidad", "Tamaño de texto, contraste y opciones de uso", Glyph.ACCESS, DashboardAction.ACCESSIBILITY)
@@ -360,19 +308,15 @@ internal class DashboardView(
     }
 
     private fun settingRow(title: String, detail: String, glyph: Glyph, command: DashboardAction, value: String = "") {
-        header.addView(setting(title, detail, glyph, command, value), block(5))
+        header.addView(setting(title, detail, glyph, command, value), block(3))
     }
 
     private fun setting(title: String, detail: String, glyph: Glyph, command: DashboardAction,
                         value: String = "", alert: Boolean = false, profile: Boolean = false) = ui.row().apply {
         background = ui.panel(15, alert = alert)
         setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
-        minimumHeight = ui.dp(if (profile) 72 else 44)
-        addView(ui.row().apply {
-            gravity = Gravity.CENTER
-            background = ui.panel(12, active = !alert, alert = alert)
-            addView(ui.icon(glyph, if (profile) 32 else 23))
-        }, LayoutParams(ui.dp(if (profile) 52 else 40), ui.dp(if (profile) 52 else 32)))
+        minimumHeight = ui.dp(if (profile) 60 else 48)
+        addView(ui.icon(glyph, if (profile) 27 else 21, if (alert) 0xffffac9a.toInt() else ui.accent))
         addView(ui.column().apply {
             addView(ui.text(title, if (profile) 19 else 14, bold = true))
             if (detail.isNotBlank()) addView(ui.text(detail, 10, secondary = true).apply { maxLines = 2 })
@@ -386,141 +330,67 @@ internal class DashboardView(
     }
 
     private fun group(title: String) {
-        header.addView(titleBlock(title, ""), block(13))
+        header.addView(ui.text(title, 14, bold = true), block(16))
     }
 
-    private fun hero(title: String, subtitle: String, data: List<Metric>, art: Int = R.drawable.dashboard_brand) {
-        header.addView(FrameLayout(context).apply {
-            background = ui.panel(17)
-            addView(NeonBackdrop(context, ui.accent), FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            addView(ui.row().apply {
-                setPadding(ui.dp(13), ui.dp(10), ui.dp(9), ui.dp(10))
-                addView(ui.column().apply {
-                    addView(ui.text(title, 19, bold = true))
-                    addView(ui.text(subtitle, 12, secondary = true), block(3))
-                    addView(metrics(data), block(8))
-                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                addView(ImageView(context).apply {
-                    setImageResource(art)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LayoutParams(ui.dp(83), ui.dp(80)))
-            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        }, block(4))
-    }
-
-    private data class Metric(val glyph: Glyph, val value: String, val label: String)
-
-    private fun metrics(items: List<Metric>, individual: Boolean = false) = ui.row().apply {
-        if (!individual) background = ui.panel(10)
-        items.forEachIndexed { index, data ->
-            addView(ui.row().apply {
-                if (individual) background = ui.panel(11)
-                setPadding(ui.dp(5), ui.dp(5), ui.dp(4), ui.dp(5))
-                addView(ui.icon(data.glyph, if (individual) 19 else 17, ui.accent))
-                addView(ui.column().apply {
-                    addView(ui.text(data.value, 14, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                    addView(ui.text(data.label, 9, secondary = true).apply { maxLines = 2 })
-                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ui.dp(4) })
-            }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
-                if (individual && index > 0) marginStart = ui.dp(5)
-            })
-        }
-    }
-
-    private data class Shortcut(val title: String, val icon: Glyph, val command: DashboardAction? = null,
-                                val selected: Boolean = false, val select: (() -> Unit)? = null)
-
-    private fun shortcuts(vararg shortcuts: Shortcut) {
+    private fun searchBox(hint: String, voice: Boolean = false) {
         header.addView(ui.row().apply {
-            shortcuts.forEachIndexed { index, shortcut ->
-                addView(ui.button(shortcut.title, shortcut.icon, shortcut.selected, vertical = true,
-                    available = !state.busy || shortcut.command == null) {
-                    shortcut.select?.invoke() ?: shortcut.command?.let { perform(it) }
-                }, LayoutParams(0, ui.dp(55), 1f).apply { if (index > 0) marginStart = ui.dp(5) })
-            }
-        }, block(9))
-    }
-
-    private fun searchBox(hint: String, voice: Boolean = false, display: Boolean = false) {
-        header.addView(ui.row().apply {
-            addView(ui.row().apply {
-                background = ui.panel(20)
-                setPadding(ui.dp(10), 0, ui.dp(6), 0)
-                addView(ui.icon(Glyph.SEARCH, 20))
-                addView(EditText(context).apply {
-                    search = this
-                    setSingleLine()
-                    inputType = InputType.TYPE_CLASS_TEXT
-                    setBackgroundColor(Color.TRANSPARENT)
-                    setPadding(ui.dp(7), 0, 0, 0)
-                    setTextColor(NEON_INK)
-                    setHintTextColor(NEON_MUTED)
-                    textSize = 13f
-                    this.hint = hint
-                    setText(queries[page.ordinal])
-                    addTextChangedListener { queries[page.ordinal] = it.toString(); displayRows() }
-                }, LayoutParams(0, ui.dp(36), 1f))
-                if (voice) addView(ui.iconButton(Glyph.MIC, "Buscar por voz") { perform(DashboardAction.VOICE) })
-            }, LayoutParams(0, ui.dp(36), 1f))
-            if (display) addView(viewToggle(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginStart = ui.dp(6)
-            })
+            background = ui.panel(12, color = MATIZ_SOFT)
+            setPadding(ui.dp(12), 0, ui.dp(5), 0)
+            addView(ui.icon(Glyph.SEARCH, 19))
+            addView(EditText(context).apply {
+                search = this
+                setSingleLine()
+                inputType = InputType.TYPE_CLASS_TEXT
+                setBackgroundColor(Color.TRANSPARENT)
+                setPadding(ui.dp(9), 0, 0, 0)
+                setTextColor(MATIZ_INK)
+                setHintTextColor(MATIZ_MUTED)
+                textSize = 13f
+                this.hint = hint
+                setText(queries[page.ordinal])
+                addTextChangedListener { queries[page.ordinal] = it.toString(); displayRows() }
+            }, LayoutParams(0, ui.dp(46), 1f))
+            if (voice) addView(ui.iconButton(Glyph.MIC, "Buscar por voz") { perform(DashboardAction.VOICE) })
         }, block(8))
     }
 
-    private fun titleBlock(title: String, subtitle: String) = ui.row().apply {
-        addView(View(context).apply {
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(ui.accent, 0xff0069d4.toInt())).apply { cornerRadius = ui.dp(3).toFloat() }
-        }, LayoutParams(ui.dp(4), ui.dp(if (subtitle.isBlank()) 15 else 22)).apply { marginEnd = ui.dp(7) })
-        addView(ui.column().apply {
-            addView(ui.text(title, if (subtitle.isBlank()) 17 else 21, bold = true))
-            if (subtitle.isNotBlank()) addView(ui.text(subtitle, 11, secondary = true), block(3))
-        })
-    }
-
-    private fun chips(items: List<Pair<String, Glyph>>) {
-        header.addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            addView(ui.row().apply {
-                items.forEachIndexed { index, (label, glyph) ->
-                    addView(ui.button(label, glyph, active = filters[page.ordinal] == index) {
-                        filters[page.ordinal] = index
-                        rebuild()
-                    }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(31), 1f).apply {
-                        if (index > 0) marginStart = ui.dp(5)
-                    })
-                }
+    private fun filtersRow(options: Array<String>, showOrigin: Boolean = false) {
+        header.addView(ui.row().apply {
+            val current = filters[page.ordinal]
+            addView(ui.button(options[current], Glyph.FILTER) {
+                choose("Mostrar", options, current) { filters[page.ordinal] = it; rebuild() }
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            if (showOrigin) {
+                val origins = arrayOf("Todos los orígenes", "Clones", "Importados")
+                addView(ui.iconButton(Glyph.BOX, "Origen: ${origins[apkType]}") {
+                    choose("Origen del APK", origins, apkType) { apkType = it; rebuild() }
+                })
+            }
+            val orders = arrayOf("Nombre (A–Z)", "Nombre (Z–A)", "Más recientes", "Tamaño")
+            addView(ui.iconButton(Glyph.SORT, "Ordenar: ${orders[order[page.ordinal]]}") {
+                choose("Ordenar por", orders, order[page.ordinal]) { order[page.ordinal] = it; rebuild() }
             })
-        }, block(7))
-    }
-
-    private fun sortButton(): View {
-        val options = arrayOf("Nombre (A–Z)", "Nombre (Z–A)", "Más recientes", "Tamaño")
-        return ui.row().apply {
-            addView(ui.text("Ordenar por: ", 10, secondary = true))
-            addView(ui.button(options[order[page.ordinal]], Glyph.SORT) {
-                choose("Ordenar por", options, order[page.ordinal]) { order[page.ordinal] = it; rebuild() }
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(30)))
-        }
+            addView(viewToggle())
+        }, block(3))
     }
 
     private fun viewToggle() = ui.row().apply {
-        background = ui.panel(13)
         val showingGrid = grid[page.ordinal]
-        addView(ui.button("", Glyph.LIST, active = !showingGrid) {
-            grid[page.ordinal] = false
-            rebuild()
-        }.apply { contentDescription = "Vista de lista" }, LayoutParams(ui.dp(34), ui.dp(28)))
-        addView(ui.button("", Glyph.APPS, active = showingGrid) {
-            grid[page.ordinal] = true
-            rebuild()
-        }.apply { contentDescription = "Vista de cuadrícula" }, LayoutParams(ui.dp(34), ui.dp(28)))
+        listOf(Glyph.LIST to "Vista de lista", Glyph.APPS to "Vista de cuadrícula").forEachIndexed { index, (glyph, label) ->
+            val selected = showingGrid == (index == 1)
+            addView(ui.iconButton(glyph, label) {
+                grid[page.ordinal] = index == 1
+                rebuild()
+            }.apply {
+                isSelected = selected
+                if (selected) background = ui.panel(10, color = ui.activeSurface)
+            })
+        }
     }
 
     private fun choose(title: String, options: Array<String>, current: Int, picked: (Int) -> Unit) {
-        neonDialog(context, title)
+        matizDialog(context, title)
             .setSingleChoiceItems(options, current) { dialog, index -> dialog.dismiss(); picked(index) }
             .setNegativeButton("Cancelar", null).show()
     }
@@ -570,11 +440,11 @@ internal class DashboardView(
                 val installed = sorted.filter { installed(it) != null }
                 val available = sorted.filter { installed(it) == null }
                 if (installed.isNotEmpty()) {
-                    content += Row.Group("APK Instalados (${installed.size})", "Aplicaciones instaladas desde un archivo APK.", Glyph.ANDROID)
+                    content += Row.Group("installed", "Instalados (${installed.size})")
                     content += installed.map(::entry)
                 }
                 if (available.isNotEmpty()) {
-                    content += Row.Group("APK Disponibles (${available.size})", "Archivos APK listos para instalar.", Glyph.FOLDER)
+                    content += Row.Group("available", "Disponibles (${available.size})")
                     content += available.map(::entry)
                 }
             } else content += sorted.map(::entry)
@@ -586,7 +456,7 @@ internal class DashboardView(
                 page == DashboardPage.CLONES -> "No hay clones para este filtro"
                 else -> "No hay APK para este filtro"
             }
-            content += Row.Group(message, "", Glyph.SEARCH)
+            content += Row.Group("empty", message)
         }
         if (page == DashboardPage.CLONES) {
             val clones = state.apks.filterNot { it.imported }
@@ -618,15 +488,10 @@ internal class DashboardView(
     private fun block(top: Int) = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
         topMargin = ui.dp(top)
     }
-    private fun brand(label: String, mark: String) = SpannableString(label).apply {
-        val start = label.indexOf(mark)
-        setSpan(ForegroundColorSpan(0xff098bf8.toInt()), start, start + mark.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    }
-
     private sealed interface Row {
         val key: String
         data class Header(val view: View) : Row { override val key = "header" }
-        data class Group(val title: String, val detail: String, val glyph: Glyph) : Row { override val key = "group:$glyph" }
+        data class Group(override val key: String, val title: String) : Row
         data class Footer(val used: String, val total: String, val percent: Double) : Row { override val key = "footer" }
         data class Entry(override val key: String, val item: SavedApk? = null, val app: AppEntry? = null,
                          val version: String = "", val clone: Boolean = false, val paused: Boolean = false,
@@ -659,13 +524,7 @@ internal class DashboardView(
                     (row.view.parent as? ViewGroup)?.removeView(row.view)
                     container.addView(row.view)
                 }
-                is Row.Group -> container.addView(ui.row().apply {
-                    addView(ui.icon(row.glyph, 26, ui.accent))
-                    addView(ui.column().apply {
-                        addView(ui.text(row.title, 16, bold = true))
-                        if (row.detail.isNotBlank()) addView(ui.text(row.detail, 10, secondary = true))
-                    }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(8) })
-                }, block(10))
+                is Row.Group -> container.addView(ui.text(row.title, 15, bold = true), block(12))
                 is Row.Entry -> {
                     if (row.grid) container.setPadding(ui.dp(2), 0, ui.dp(2), 0)
                     container.addView(card(row), block(5))
@@ -680,94 +539,64 @@ internal class DashboardView(
             val title = item?.label ?: app?.appName.orEmpty()
             val pkg = item?.packageName ?: app?.packageName.orEmpty()
             val version = if (item == null) app?.versionName.orEmpty() else row.version
+            val primary = primaryAction(row)
             return ui.column().apply {
-                background = ui.panel(13)
-                setPadding(ui.dp(8), ui.dp(5), ui.dp(5), ui.dp(5))
+                background = ui.panel()
+                setPadding(ui.dp(10), ui.dp(5), ui.dp(4), ui.dp(5))
                 addView(ui.row().apply {
                     val image = ImageView(context).apply {
                         if (item != null) id = R.id.apkIcon
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setImageResource(R.drawable.ic_apps)
                     }
-                    addView(image, LayoutParams(ui.dp(34), ui.dp(34)))
+                    addView(image, LayoutParams(ui.dp(35), ui.dp(35)))
                     iconJob = scope.launch {
                         val icon = if (item == null && app != null) AppIcons.load(context, app.packageName)
                         else item?.let { AppIcons.archive(context, library.file(it)) }
                         icon?.let(image::setImageDrawable)
                     }
                     addView(ui.column().apply {
-                        addView(ui.text(title, 13, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                        addView(ui.text(title, 14, bold = true).singleLine())
+                        addView(ui.text(pkg, 10, secondary = true).singleLine(), block(3))
                         val metadata = buildList {
-                            add(pkg)
-                            if (version.isNotBlank() && (!row.clone || row.grid)) add("v$version")
-                            if (item != null && !row.clone) add(bytes(item.size))
+                            if (version.isNotBlank()) add("v$version")
+                            if (item != null) add(bytes(item.size))
+                            if (row.paused && row.clone) add("Pausado")
+                            if (row.problem) add("Con problemas")
                         }.joinToString(" · ")
-                        addView(ui.text(metadata, 10, secondary = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, block(3))
-                    }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ui.dp(7) })
-                    if (!row.grid) {
-                        if (item == null && app != null) addView(ui.button("Clonar", Glyph.COPY, active = true, available = !row.busy) {
-                            perform(DashboardAction.CLONE, app = app)
-                        }, LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(31)))
-                        if (item != null) addView(badge(row), LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(26)))
-                        if (item != null && row.clone) addView(ui.column().apply {
-                            addView(ui.text(bytes(item.size), 10, secondary = true))
-                            if (version.isNotBlank()) addView(ui.text("v$version", 9, secondary = true))
-                        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(6) })
-                        if (item != null && !row.clone && row.favorite) addView(ui.icon(Glyph.STAR, 14, ui.accent))
-                    }
+                        if (metadata.isNotBlank()) addView(ui.text(metadata, 10, secondary = true).singleLine(), block(2))
+                    }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ui.dp(8) })
+                    if (row.favorite && !row.grid) addView(ui.icon(Glyph.STAR, 13, ui.accent))
+                    if (!row.grid) addView(primary)
                     addView(ui.iconButton(Glyph.MORE, "Opciones de $title") {
                         when {
                             item == null -> perform(DashboardAction.APP_MENU, app = app)
                             row.clone -> perform(DashboardAction.CLONE_MENU, item)
                             else -> perform(DashboardAction.APK_MENU, item)
                         }
-                    }, LayoutParams(ui.dp(27), ui.dp(34)))
+                    }, LayoutParams(ui.dp(40), ui.dp(48)))
                 })
-                if (item != null && !row.clone) addView(apkActions(row, item), block(4))
-                if (row.clone && item != null && row.grid) addView(ui.row().apply {
-                    addView(badge(row), LayoutParams(0, ui.dp(29), 1f))
-                    addView(ui.text(bytes(item.size), 10, secondary = true).apply { setPadding(ui.dp(5), 0, 0, 0) })
-                }, block(4))
-                if (row.grid && item == null && app != null) addView(ui.button("Clonar", Glyph.COPY, active = true, available = !row.busy) {
-                    perform(DashboardAction.CLONE, app = app)
-                }, block(4))
+                if (row.grid) addView(primary, block(4))
             }
         }
 
-        private fun badge(row: Row.Entry): View {
-            val item = requireNotNull(row.item)
-            val (label, glyph) = when {
-                row.problem -> "Con problemas" to Glyph.WARNING
-                row.paused && row.clone -> "Pausado" to Glyph.PAUSE
-                row.clone && row.app != null -> "Activo" to Glyph.PLAY
-                row.clone -> "Disponible" to Glyph.DOWNLOAD
-                row.update -> "Actualización" to Glyph.REFRESH
-                row.app != null -> "Instalada" to Glyph.CHECK
-                else -> "No instalada" to Glyph.DOWNLOAD
-            }
-            return ui.button(label, glyph, active = row.app != null && !row.paused, available = !row.busy) {
-                if (row.clone && row.app != null) perform(DashboardAction.OPEN_CLONE, item)
-                else if (row.update || row.app == null) perform(DashboardAction.INSTALL, item)
-                else perform(DashboardAction.DETAILS, item)
-            }
+        private fun TextView.singleLine() = apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
 
-        private fun apkActions(row: Row.Entry, item: SavedApk) = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(ui.row().apply {
-                fun add(label: String, icon: Glyph, command: DashboardAction, primary: Boolean = false) {
-                    addView(ui.button(label, icon, active = primary, available = !row.busy) { perform(command, item) },
-                        LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(27)).apply { marginEnd = ui.dp(4) })
-                }
-                add(if (row.update) "Actualizar" else if (row.app != null) "Reinstalar" else "Instalar",
-                    if (row.app != null) Glyph.REFRESH else Glyph.DOWNLOAD, DashboardAction.INSTALL, true)
-                add("Compartir", Glyph.SHARE, DashboardAction.SHARE)
-                if (row.app != null) add("Desinstalar", Glyph.TRASH, DashboardAction.UNINSTALL)
-                add("Detalles", Glyph.INFO, DashboardAction.DETAILS)
-                add("Permisos", Glyph.SHIELD, DashboardAction.PERMISSIONS)
-                add("Almacenamiento", Glyph.DISK, DashboardAction.STORAGE)
-                if (row.app == null) add("Exportar", Glyph.UPLOAD, DashboardAction.EXPORT)
-            })
+        private fun primaryAction(row: Row.Entry): View {
+            val (label, glyph, command) = when {
+                row.item == null -> Triple("Clonar", Glyph.COPY, DashboardAction.CLONE)
+                row.problem -> Triple("Revisar", Glyph.INFO, DashboardAction.DETAILS)
+                row.clone && row.app != null -> Triple("Abrir", Glyph.PLAY, DashboardAction.OPEN_CLONE)
+                row.update -> Triple("Actualizar", Glyph.REFRESH, DashboardAction.INSTALL)
+                row.app != null -> Triple("Reinstalar", Glyph.REFRESH, DashboardAction.INSTALL)
+                else -> Triple("Instalar", Glyph.DOWNLOAD, DashboardAction.INSTALL)
+            }
+            return ui.button(label, glyph, active = command == DashboardAction.INSTALL, available = !row.busy) {
+                perform(command, row.item, row.app)
+            }.apply { minimumHeight = ui.dp(44) }
         }
 
         private fun footer(row: Row.Footer): View = ui.row().apply {

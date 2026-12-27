@@ -227,7 +227,7 @@ class InstallerActivity : AppCompatActivity() {
         android.util.Log.i("ApkClonerInstall", message)
         runCatching {
             val file = File(filesDir, "last-install.txt")
-            if (reset) file.writeText("APK Cloner ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE}\n")
+            if (reset) file.writeText("Matiz ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE}\n")
             file.appendText("$message\n")
         }
     }

@@ -493,7 +493,7 @@ class MainActivity : AppCompatActivity() {
         val title = if (clonesOnly) "Almacenamiento de clones" else "Almacenamiento"
         val report = "${items.size} APK · ${size(items.sumOf { it.size })}\nEspacio libre en el dispositivo: ${size(filesDir.usableSpace)}"
         dialog(title).setMessage(report).setPositiveButton("Cerrar", null)
-            .setNeutralButton("Limpiar caché") { _, _ -> onAction(DashboardAction.CACHE, null, null) }
+            .setNeutralButton("Limpiar caché") { _, _ -> confirmCacheCleanup() }
             .setNegativeButton("Ajustes de Android") { _, _ -> openSystem(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }.show()
     }
 
@@ -579,16 +579,18 @@ class MainActivity : AppCompatActivity() {
     private fun cloneTools() = menu("Acciones de Mis clones", linkedMapOf(
         "Duplicar clon" to { chooseClone("Duplicar clon", ::duplicate) },
         "Administrar clones" to { chooseClone("Administrar clones", ::cloneOptions) },
-        "Limpiar caché" to {
-            if (!installing && !model.state.value.busy) {
-                confirm("Limpiar caché", "Se borrarán los archivos temporales de Matiz.", "Limpiar", model::cleanCache)
-            }
-        },
+        "Limpiar caché" to ::confirmCacheCleanup,
         "Actualizar lista" to model::refresh,
         "Configuración de clonación" to { settings.show(DashboardAction.CLONE_SETTINGS); Unit },
         "Diagnóstico de clonación" to { diagnostics() },
         "Copias de seguridad" to { chooseBackup() }
     ))
+
+    private fun confirmCacheCleanup() {
+        if (!installing && !model.state.value.busy) {
+            confirm("Limpiar caché", "Se borrarán los archivos temporales de Matiz.", "Limpiar", model::cleanCache)
+        }
+    }
 
     private fun confirmExtraction() {
         if (model.state.value.busy) return
